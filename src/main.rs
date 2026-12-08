@@ -24,6 +24,7 @@
 //! on first use.
 
 mod arguments;
+mod identity;
 mod mcp;
 mod register;
 mod sign_in;

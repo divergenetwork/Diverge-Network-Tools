@@ -21,10 +21,11 @@
 A tool that manages identity credentials, and lets agents use the
 Diverge registry and identity APIs.
 
-What it does now is keep **accounts**: GitHub and Google accounts,
-each signed in by a person the tool asks. An account is what proves
-its owner to `identity.diverge.network` and to the registry; what an
-agent does there with one is to come.
+It keeps **accounts**: GitHub and Google accounts, each signed in by a
+person the tool asks. An account is what proves its owner to
+`identity.diverge.network` and to the registry. With one, it adds
+**identities** to the daemon: subjects of `identity.diverge.network`,
+signed in on the daemon's host.
 
 ## Arguments
 
@@ -38,6 +39,7 @@ in through it.
 | `list_accounts` | the accounts the tool keeps |
 | `add_account` | has a person sign a GitHub or a Google account in, and keeps it |
 | `remove_account` | forgets an account |
+| `add_identity` | signs an identity of an account's in on the daemon's host |
 
 ### `list_accounts`
 
@@ -109,6 +111,32 @@ It answers `removed`, false where no such account was kept. The
 account's sign-in is deleted here and ended nowhere else. It cannot be
 undone: the account is signed in again to have it back.
 
+### `add_identity`
+
+An identity at `identity.diverge.network` is `<username>.<name>`: the
+username of the account that owns it, and a name the owner chooses.
+This signs one in on the daemon's host, where the daemon and what it
+runs can then be that identity.
+
+```json
+{ "account": "github.12345", "name": "daemon-b" }
+```
+
+- **`account`:** the account, as `list_accounts` names it. Required.
+- **`name`:** the identity's name, 1 to 64 of `a-z`, `0-9`, `-` and
+  `_`. Required. The identity is `<username>.<name>`, the username the
+  account's.
+
+It answers the identity: `issuer`, which is
+`https://identity.diverge.network`, and `subject`.
+
+- **Nobody enters a code.** The daemon begins the login on its host,
+  and the tool approves it, as the account.
+- **New or not, the same.** A name never used before begins a new
+  identity. One used before signs the same identity in again.
+- **The account has a username**, or it owns no identity and the call
+  is refused. A username is set once, and never changes.
+
 ## What it keeps
 
 The accounts, in the **image's** database: every tool of this image on
@@ -121,6 +149,9 @@ call this tool may use every account it keeps.
 256 MiB of memory and 256 MiB of disk, and the network: it reaches
 GitHub, Google and `identity.diverge.network`.
 
-Of the daemon, one thing: to put a request to anyone. That is the
-`request` action over accounts, over agents, over standalone tools
-and over dependency tools.
+Of the daemon, two things:
+
+- **To put a request to anyone:** the `request` action over accounts,
+  over agents, over standalone tools and over dependency tools.
+- **To sign an identity in on its host:** `login` over identities,
+  both the one that makes an identity and the one that replaces one.

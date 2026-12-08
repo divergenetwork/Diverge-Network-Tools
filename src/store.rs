@@ -67,6 +67,15 @@ fn now() -> i64 {
     i64::try_from(seconds).unwrap_or(i64::MAX)
 }
 
+/// An account's issuer and its id there, from `<issuer>.<id>`, as a
+/// caller names one. The id is everything after the first period.
+pub fn named(account: &str) -> Result<(&str, &str), String> {
+    match account.split_once('.') {
+        Some((issuer, id)) if !issuer.is_empty() && !id.is_empty() => Ok((issuer, id)),
+        _ => Err(format!("`account` is `<issuer>.<id>`, as `github.12345` is, and {account:?} is not")),
+    }
+}
+
 /// A failure of the database, said.
 fn failed(error: sqlx::Error) -> String {
     format!("the accounts could not be reached: {error}")
@@ -155,6 +164,19 @@ impl Store {
         Ok(removed.rows_affected() > 0)
     }
 
+    /// The username of the account `id` at `issuer`: the one kept, or,
+    /// where none is kept yet, the one it is asked for now. `None`
+    /// where it has set none. An account that is not kept is the
+    /// failure.
+    pub async fn username(&self, client: &Client, http: &reqwest::Client, issuer: &'static Issuer, id: &str) -> Result<Option<String>, String> {
+        let row = sqlx::query("select username from accounts where issuer = $1 and id = $2").bind(issuer.name).bind(id).fetch_optional(self.pool(client).await?).await.map_err(failed)?;
+        let row = row.ok_or_else(|| format!("no account {}.{id} is kept", issuer.name))?;
+        match row.try_get::<Option<String>, _>("username").map_err(failed)? {
+            Some(username) => Ok(Some(username)),
+            None => self.learn(client, http, issuer, id).await,
+        }
+    }
+
     /// Ask `identity.diverge.network` the username of the account `id`
     /// at `issuer`, as the account, and keep it where it has one:
     /// rules 1 and 2. `None` where the account has set none.
@@ -217,5 +239,19 @@ impl Store {
             .map_err(failed)?;
         transaction.commit().await.map_err(failed)?;
         Ok(token)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_account_is_its_issuer_and_its_id() {
+        assert_eq!(named("github.12345"), Ok(("github", "12345")));
+        assert_eq!(named("google.1.2"), Ok(("google", "1.2")));
+        for account in ["github", "github.", ".12345", ""] {
+            assert!(named(account).is_err(), "{account}");
+        }
     }
 }

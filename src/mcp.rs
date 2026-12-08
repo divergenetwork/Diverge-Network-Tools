@@ -14,7 +14,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::state::Shared;
-use crate::{NAME, sign_in};
+use crate::{NAME, identity, sign_in, store};
 
 /// The parameters of a tool that takes none.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -31,7 +31,7 @@ pub struct Remove {
 }
 
 /// Every tool's name, in the order they are listed.
-pub const NAMES: [&str; 3] = ["list_accounts", "add_account", "remove_account"];
+pub const NAMES: [&str; 4] = ["list_accounts", "add_account", "remove_account", "add_identity"];
 
 /// Every tool, as `tools/list` states them.
 pub fn all() -> Vec<Tool> {
@@ -56,16 +56,14 @@ pub fn all() -> Vec<Tool> {
             "Forget an account this tool keeps, by its `account` as `list_accounts` names it. Answers `removed`, false where no such account was kept. \
              Its sign-in is deleted here and ended nowhere else: the account stays signed in at its issuer, and what it signed in elsewhere stays signed in. It cannot be undone: the account is signed in again to have it back.",
         ),
+        tool::<identity::Add>(
+            "add_identity",
+            "Add an identity to the daemon: sign a subject of identity.diverge.network in on the daemon's host, as one of this tool's accounts, and wait for it. \
+             `account` is the account, as `list_accounts` names it, and `name` is the identity's name: the identity is `<username>.<name>`, where the username is the account's. \
+             A name never used before begins a new identity; one used before signs the same identity in again. Nobody enters a code: the tool approves the login itself, as the account. \
+             Answers the identity: `issuer` and `subject`. An account that has set no username owns no identity, and is refused.",
+        ),
     ]
-}
-
-/// An account's issuer and its id there, from `<issuer>.<id>`. The id
-/// is everything after the first period.
-fn named(account: &str) -> Result<(&str, &str), String> {
-    match account.split_once('.') {
-        Some((issuer, id)) if !issuer.is_empty() && !id.is_empty() => Ok((issuer, id)),
-        _ => Err(format!("`account` is `<issuer>.<id>`, as `github.12345` is, and {account:?} is not")),
-    }
 }
 
 /// Call the tool `name` with `arguments`. A tool's own failure is its
@@ -80,9 +78,10 @@ async fn call(state: &Shared, name: &str, arguments: JsonObject) -> CallToolResu
             "add_account" => sign_in::add(state, parameters(arguments)?).await?,
             "remove_account" => {
                 let remove: Remove = parameters(arguments)?;
-                let (issuer, id) = named(&remove.account)?;
+                let (issuer, id) = store::named(&remove.account)?;
                 json!({ "removed": state.store.remove(&state.client, issuer, id).await? })
             }
+            "add_identity" => identity::add(state, parameters(arguments)?).await?,
             _ => return Err(format!("there is no tool named {name}")),
         })
     }
@@ -141,12 +140,4 @@ mod tests {
         }
     }
 
-    #[test]
-    fn an_account_is_its_issuer_and_its_id() {
-        assert_eq!(named("github.12345"), Ok(("github", "12345")));
-        assert_eq!(named("google.1.2"), Ok(("google", "1.2")));
-        for account in ["github", "github.", ".12345", ""] {
-            assert!(named(account).is_err(), "{account}");
-        }
-    }
 }

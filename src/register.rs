@@ -7,7 +7,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use diverge_sdk::container_proxy::inside::register::request::Request;
 use diverge_sdk::container_proxy::inside::register::response::Response;
-use diverge_sdk::shared::permission::{Grant, Reach, accounts, agents, dependency_tools, standalone_tools};
+use diverge_sdk::shared::permission::{Grant, Reach, accounts, agents, dependency_tools, identities, standalone_tools};
 use serde_json::{Value, json};
 
 use crate::arguments::Arguments;
@@ -15,16 +15,21 @@ use crate::arguments::Arguments;
 /// The one registration.
 static REGISTERED: OnceLock<Request> = OnceLock::new();
 
-/// What the tool asks of the daemon: to put a request to anyone, and
-/// nothing else.
+/// What the tool asks of the daemon, and nothing else:
 ///
-/// An account is signed in by a person, at its issuer's own page. The
-/// tool asks for that by a request, which gives the page and the code,
-/// to whoever the caller names: an account, an agent, a standalone
-/// tool or a dependency tool, or all of them. Each of the four kinds
-/// has its own grant.
+/// 1. **To put a request to anyone.** An account is signed in by a
+///    person, at its issuer's own page. The tool asks for that by a
+///    request, which gives the page and the code, to whoever the
+///    caller names: an account, an agent, a standalone tool or a
+///    dependency tool, or all of them. Each of the four kinds has its
+///    own grant.
+/// 2. **To sign an identity in on the daemon's host.** Two grants: the
+///    login that makes, of an identity that is not on the host yet,
+///    and the login that replaces, of one that is.
 fn permissions() -> Vec<Grant> {
     vec![
+        Grant::Identities(identities::Permission::Make(vec![identities::Make::Login])),
+        Grant::Identities(identities::Permission::Over { actions: vec![identities::Over::Login], within: Reach::Any }),
         Grant::Accounts(accounts::Permission::Over { actions: vec![accounts::Over::Request], within: Reach::Any }),
         Grant::Agents(agents::Permission::Over { actions: vec![agents::Over::Request], within: agents::Within::Any }),
         Grant::StandaloneTools(standalone_tools::Permission::Over { actions: vec![standalone_tools::Over::Request], within: standalone_tools::Within::Any }),
