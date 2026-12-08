@@ -6,9 +6,21 @@
   "schema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "Arguments",
-    "description": "The arguments a tool of this image is made with.\n\nNone. `{}` is the one value.",
+    "description": "The arguments a tool of this image is made with.\n\nOne: the `namespace` whose accounts the tool acts as.",
     "type": "object",
-    "additionalProperties": false
+    "properties": {
+      "namespace": {
+        "description": "The namespace whose accounts this tool acts as: 1 to 64\nletters, digits, `-`, `_` and `.`. It is the namespace of the\nidentity tool this tool has its credentials from: the one made\nwith the same namespace, and no other. An agent that uses this\ntool declares that identity tool as a dependency, with this\nnamespace as its one argument.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[A-Za-z0-9._-]+$"
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "namespace"
+    ]
   },
   "memory": 134217728,
   "disk": 268435456,
@@ -46,27 +58,30 @@ names it, as `github.12345` is.
 ### The identity tool it asks
 
 It asks one identity tool, and only that one: Identity-Diverge-Network
-1.0.0, deployed as a dependency tool. An agent that is to use an
+1.0.1, **made with this tool's own namespace**, deployed as a
+dependency tool. An identity tool keeps the accounts of one namespace,
+and this tool has no name for another's. An agent that is to use an
 account here declares the identity tool among its dependencies,
-**exactly so**:
+**exactly so**, with this tool's namespace:
 
 ```json
 {
   "image": {
-    "digest": "sha256:b386793423693c93c2b5fac8ade5bc4daa6106981402c9e9ebf9d99824f1f33a",
+    "digest": "sha256:0aab7a592838319cf0137439b4aa45bfda7f3d7e166a20d85c03a3f4a2bd3ae5",
     "references": [{ "registry": "registry.diverge.network", "name": "diverge/identity-diverge-network" }]
   },
   "extra_memory": 0,
   "extra_disk": 0,
-  "arguments": {}
+  "arguments": { "namespace": "my-team" }
 }
 ```
 
 The daemon names a dependency tool by the hash of its template, and
-this tool asks for that one hash, `1d3fd0a81d4ad11e3c076eaee7f7d518e1fbfe9d08a8f118114791b69ce291b9`.
+this tool asks for that one hash: for the namespace `my-team`, it is
+`f49a0e15b75f104735f30096aba240373d0c96cbaa263fcdbccad475ad60c69b`.
 A template that differs in anything but its `references`, in an extra
-byte of memory, or in a mount, is another tool to the daemon, and this
-tool does not find it.
+byte of memory, in a mount, or in its namespace, is another tool to
+the daemon, and this tool does not find it.
 
 For a credential to be had, three things are true: some agent on the
 daemon declares the identity tool so; the account is one the identity
@@ -77,7 +92,14 @@ A read as nobody needs none of that.
 
 ## Arguments
 
-None: `{}`.
+```json
+{ "namespace": "my-team" }
+```
+
+- **`namespace`:** whose accounts this tool acts as. Required: 1 to 64
+  letters, digits, `-`, `_` and `.`. It is the namespace of
+  [the identity tool it asks](#the-identity-tool-it-asks): the one
+  made with the same namespace, and no other.
 
 ## Tools that read
 
@@ -151,8 +173,8 @@ template. It keeps nothing of any one agent's.
 
 Of the daemon, two things:
 
-- **To use the identity tool's API**, and no other tool's: `api` over
-  that one dependency tool.
+- **To use the API of the identity tool of its own namespace**, and no
+  other tool's: `api` over that one dependency tool.
 - **To publish images**, for `publish_image`.
 
 A credential had of the identity tool is kept in memory for a minute

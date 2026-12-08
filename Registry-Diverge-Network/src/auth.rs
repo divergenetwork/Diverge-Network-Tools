@@ -28,7 +28,7 @@
 //!    written anywhere.
 
 use std::collections::HashMap;
-use std::sync::LazyLock;
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use diverge_sdk::daemon::endpoints::dependency_tools::api::client::execute::execute;
@@ -46,25 +46,26 @@ use tokio::sync::Mutex;
 
 use crate::state::Shared;
 
-/// The identity tool's image: Identity-Diverge-Network 1.0.0, by its
+/// The identity tool's image: Identity-Diverge-Network 1.0.1, by its
 /// digest. A release of the identity tool this tool is to ask is a
 /// new digest here, and a release of this tool.
-pub const IDENTITY_DIGEST: &str = "sha256:b386793423693c93c2b5fac8ade5bc4daa6106981402c9e9ebf9d99824f1f33a";
+pub const IDENTITY_DIGEST: &str = "sha256:0aab7a592838319cf0137439b4aa45bfda7f3d7e166a20d85c03a3f4a2bd3ae5";
 
 /// Where the identity tool's image is fetched from. It is no part of
 /// the template's id: a reference says where the bytes are, not what
 /// the tool is.
 pub const IDENTITY_REPOSITORY: &str = "diverge/identity-diverge-network";
 
-/// The identity tool, as an agent declares it: its dependency
-/// template. The image, nothing beyond what the image says it needs,
-/// and no arguments, which is what the identity tool takes.
-pub fn identity() -> Template {
+/// The identity tool of `namespace`, as an agent declares it: its
+/// dependency template. The image, nothing beyond what the image says
+/// it needs, and the namespace, which is the one argument the identity
+/// tool takes.
+pub fn identity(namespace: &str) -> Template {
     Template {
         image: Image { digest: IDENTITY_DIGEST.to_string(), references: vec![Reference { registry: crate::registry::HOST.to_string(), name: IDENTITY_REPOSITORY.to_string() }] },
         extra_memory: 0,
         extra_disk: 0,
-        arguments: serde_json::json!({}),
+        arguments: serde_json::json!({ "namespace": namespace }),
         provider: None,
         fuse_file_mounts: Vec::new(),
         fuse_directory_mounts: Vec::new(),
@@ -74,17 +75,30 @@ pub fn identity() -> Template {
     }
 }
 
-/// The identity tool, as the daemon names it: the id of [`identity`],
-/// which is the lowercase hexadecimal SHA-256 of the template's
-/// canonical bytes, its image's references left out. Computed as the
-/// daemon computes it, once.
-pub fn identity_id() -> &'static str {
-    static ID: LazyLock<String> = LazyLock::new(|| {
-        // A template of strings and numbers always serializes.
-        let bytes = canonical::bytes(&identity().hashed()).unwrap_or_default();
-        Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
-    });
-    &ID
+/// The identity tool of `namespace`, as the daemon names it: the id
+/// of [`identity`], which is the lowercase hexadecimal SHA-256 of the
+/// template's canonical bytes, its image's references left out.
+/// Computed as the daemon computes it.
+pub fn identity_id_of(namespace: &str) -> String {
+    // A template of strings and numbers always serializes.
+    let bytes = canonical::bytes(&identity(namespace).hashed()).unwrap_or_default();
+    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The identity tool this tool asks: the one of the namespace it was
+/// made with, by its id. Kept at registration, and the same from then
+/// on.
+static IDENTITY: OnceLock<String> = OnceLock::new();
+
+/// Keep the identity tool of `namespace` as the one this tool asks,
+/// and answer its id. Called once, at registration.
+pub fn asks(namespace: &str) -> &'static str {
+    IDENTITY.get_or_init(|| identity_id_of(namespace))
+}
+
+/// The id of the identity tool this tool asks, once it is registered.
+fn identity_id() -> Result<&'static str, String> {
+    IDENTITY.get().map(String::as_str).ok_or_else(|| "the tool is not registered yet, so it has no identity tool to ask".to_string())
 }
 
 /// How long a credential is kept, at most, in seconds: rule 3.
@@ -164,7 +178,7 @@ pub async fn of(state: &Shared, account: &str) -> Result<Credential, String> {
 /// request to its API, through the daemon.
 async fn asked(state: &Shared, account: &str, path: String) -> Result<Credential, String> {
     // Rule 2.
-    let request = &Request { dependency: Dependency { template: identity_id().to_string(), owner: Owner::Template }, head: Head { method: "GET".to_string(), path, headers: Vec::new() }, relay: None };
+    let request = &Request { dependency: Dependency { template: identity_id()?.to_string(), owner: Owner::Template }, head: Head { method: "GET".to_string(), path, headers: Vec::new() }, relay: None };
     let (mut answers, api) = state.daemon.open(&state.client, "the identity tool", |handle| async move { execute(&handle, request).await }).await?;
     // The request has no body.
     api.end().await.map_err(|error| format!("the identity tool could not be asked: {error}"))?;
@@ -216,17 +230,20 @@ mod tests {
     #[test]
     fn the_identity_tool_is_named_as_the_daemon_names_it() {
         // The template, as it is hashed: no reference, and no member that is absent.
-        let hashed = String::from_utf8(canonical::bytes(&identity().hashed()).expect("the template serializes")).expect("JSON is text");
-        assert_eq!(hashed, format!(r#"{{"arguments":{{}},"extra_disk":0,"extra_memory":0,"image":{{"digest":"{IDENTITY_DIGEST}"}}}}"#));
+        let hashed = String::from_utf8(canonical::bytes(&identity("my-team").hashed()).expect("the template serializes")).expect("JSON is text");
+        assert_eq!(hashed, format!(r#"{{"arguments":{{"namespace":"my-team"}},"extra_disk":0,"extra_memory":0,"image":{{"digest":"{IDENTITY_DIGEST}"}}}}"#));
         // Its id: sixty-four lowercase hexadecimal characters, the same every time.
-        let id = identity_id();
+        let id = identity_id_of("my-team");
         assert!(id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)), "{id}");
-        // And it is this one. A change to the template is a change to
-        // this line, made knowingly: an agent's declaration must
-        // change with it.
-        assert_eq!(id, "1d3fd0a81d4ad11e3c076eaee7f7d518e1fbfe9d08a8f118114791b69ce291b9");
+        assert_eq!(id, identity_id_of("my-team"));
+        // And it is this one, for the namespace `my-team`. A change to
+        // the template is a change to this line, made knowingly: an
+        // agent's declaration must change with it.
+        assert_eq!(id, "f49a0e15b75f104735f30096aba240373d0c96cbaa263fcdbccad475ad60c69b");
+        // Another namespace is another tool.
+        assert_ne!(id, identity_id_of("other-team"));
         // The reference is where the image is fetched, and changes no id.
-        assert_eq!(identity().image.references.len(), 1);
+        assert_eq!(identity("my-team").image.references.len(), 1);
     }
 
     #[test]

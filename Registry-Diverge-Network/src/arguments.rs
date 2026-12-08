@@ -12,12 +12,33 @@ use serde::{Deserialize, Serialize};
 // The doc comments here are the schema's descriptions: write them for
 // whoever makes a tool of the image.
 
+/// How long a namespace is at most, in characters.
+const LONGEST: usize = 64;
+
 /// The arguments a tool of this image is made with.
 ///
-/// None. `{}` is the one value.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+/// One: the `namespace` whose accounts the tool acts as.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {}
+pub struct Arguments {
+    /// The namespace whose accounts this tool acts as: 1 to 64
+    /// letters, digits, `-`, `_` and `.`. It is the namespace of the
+    /// identity tool this tool has its credentials from: the one made
+    /// with the same namespace, and no other. An agent that uses this
+    /// tool declares that identity tool as a dependency, with this
+    /// namespace as its one argument.
+    #[schemars(length(min = 1, max = 64), pattern(r"^[A-Za-z0-9._-]+$"))]
+    pub namespace: String,
+}
+
+impl Arguments {
+    /// What is wrong with the arguments as they are written, or `None`
+    /// where nothing is.
+    pub fn refused(&self) -> Option<String> {
+        let written = !self.namespace.is_empty() && self.namespace.chars().count() <= LONGEST && self.namespace.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'));
+        (!written).then(|| format!("`namespace` is 1 to {LONGEST} letters, digits, `-`, `_` and `.`, and {:?} is not", self.namespace))
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -25,7 +46,22 @@ mod tests {
 
     #[test]
     fn the_arguments_are_read() {
-        assert_eq!(serde_json::from_str::<Arguments>("{}").expect("no member is required"), Arguments {});
-        assert!(serde_json::from_str::<Arguments>(r#"{"greeting":"Howdy"}"#).is_err());
+        let arguments: Arguments = serde_json::from_str(r#"{"namespace":"my-team"}"#).expect("the namespace alone");
+        assert_eq!(arguments, Arguments { namespace: "my-team".to_string() });
+        assert_eq!(arguments.refused(), None);
+        // A namespace is required, and nothing else is taken.
+        assert!(serde_json::from_str::<Arguments>("{}").is_err());
+        assert!(serde_json::from_str::<Arguments>(r#"{"namespace":"a","greeting":"Howdy"}"#).is_err());
+    }
+
+    #[test]
+    fn a_namespace_is_a_short_plain_name() {
+        let refused = |namespace: &str| Arguments { namespace: namespace.to_string() }.refused().is_some();
+        for namespace in ["a", "my-team", "Team_2.dev", &"n".repeat(64)] {
+            assert!(!refused(namespace), "{namespace}");
+        }
+        for namespace in ["", "my team", "a/b", "é", &"n".repeat(65)] {
+            assert!(refused(namespace), "{namespace}");
+        }
     }
 }
