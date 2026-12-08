@@ -259,6 +259,16 @@ the daemon keeps, and reaches, the same accounts. Each is kept with
 the tokens its issuer answered, which are the account. Whoever may
 call this tool may use every account it keeps.
 
+**Tokens are kept good.** One that has expired is renewed at its
+issuer before it is used, and the renewed one kept. Google's expire in
+an hour; GitHub's do not. An account its issuer no longer answers for
+is signed out, and is signed in again with `add_account`.
+
+**Many callers at once are safe.** Any number of calls, in any number
+of containers of the image, read a good token at once, with no lock
+and no waiting. An expired one is renewed by exactly one of them, and
+the rest use what it wrote.
+
 ## What it needs
 
 256 MiB of memory and 256 MiB of disk, and the network: it reaches

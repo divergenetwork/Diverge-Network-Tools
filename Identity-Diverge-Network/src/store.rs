@@ -9,6 +9,34 @@
 //! The accounts are in `Image`: every tool of this image on the daemon
 //! keeps, and reaches, the same accounts.
 //!
+//! # Many callers at once
+//!
+//! Every tool of the image, in every container of it, reads and
+//! renews the same rows, and one container serves many calls at once.
+//! What keeps that right, and fast:
+//!
+//! 1. **A token that is good is read with no lock.** One `select` of
+//!    one row, by its key, and no transaction. Any number of calls
+//!    read at once, and none waits for another. This is nearly every
+//!    call: a token is renewed once in its life.
+//! 2. **A renewal is one at a time, for one account.** Inside this
+//!    program, by a lock of the account's own, held in memory: the
+//!    others wait holding nothing, not even a connection. Between
+//!    programs, by the row's own lock, `for update`. Accounts do not
+//!    wait for one another.
+//! 3. **Whoever waited reads again before renewing.** The one before
+//!    it has just renewed, so it finds a good token and renews
+//!    nothing. A refresh token is spent once, by one caller.
+//! 4. **A renewal runs to its end, whoever asked for it.** It is a
+//!    task of its own, so a caller that goes away part way leaves it
+//!    running: a refresh token spent at the issuer is never left
+//!    unwritten here.
+//! 5. **Nothing is remembered here between calls.** No token is
+//!    cached in memory: another container may have removed the
+//!    account, or signed it in again, a moment ago, and the row is
+//!    what says so. The read of rule 1 is the price, and it is small
+//!    beside the request the token is for.
+//!
 //! The rules of an account's username at `identity.diverge.network`,
 //! which is the first part of every subject of its and its namespace
 //! at the registry:
@@ -20,12 +48,15 @@
 //!    be asked, being signed out at its issuer, keeps the null it has,
 //!    and is asked again the next time.
 
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use diverge_sdk::container_proxy::inside::{Client, Scope};
 use diverge_sdk::identity_diverge_network::{self, Error, Issuer, SERVICE, Tokens, Which};
 
 use crate::page::{self, Asked};
+use futures_util::future::join_all;
 use serde::Serialize;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgPool, Row as _};
@@ -83,11 +114,54 @@ fn failed(error: sqlx::Error) -> String {
     format!("the accounts could not be reached: {error}")
 }
 
-/// The pool, made and the table ensured on first use. A failure
-/// leaves nothing behind, so the next use tries again.
+/// How many connections the pool has at most. A read takes one for
+/// one statement. A renewal holds one while its issuer is asked, one
+/// for each account being renewed at that moment.
+const CONNECTIONS: u32 = 16;
+
+/// How many times the table is ensured before giving up. Two programs
+/// that make the same table at the same instant can have one of them
+/// refused, though each said `if not exists`; asked again, it finds
+/// the table there.
+const ENSURED: usize = 3;
+
+/// An account's key: its issuer's name, and its id there.
+type Key = (String, String);
+
+/// The pool, made and the table ensured on first use, and the
+/// accounts being renewed in this program now. A failure to make the
+/// pool leaves nothing behind, so the next use tries again.
 #[derive(Default)]
 pub struct Store {
     pool: OnceCell<PgPool>,
+    /// One lock for each account that is being renewed, or waited on,
+    /// now. An account nobody is renewing has none.
+    renewing: Renewing,
+}
+
+/// The accounts being renewed in this program, each with its lock.
+type Renewing = Arc<std::sync::Mutex<HashMap<Key, Arc<tokio::sync::Mutex<()>>>>>;
+
+/// The lock of the account `key`, for a renewal in this program: the
+/// one it has, or a new one.
+fn turn(renewing: &Renewing, key: &Key) -> Arc<tokio::sync::Mutex<()>> {
+    renewing.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(key.clone()).or_default().clone()
+}
+
+/// The lock `turn` of the account `key` is done with. It is forgotten
+/// where nobody else holds or waits for it: every clone is made under
+/// the map's lock, so two holders, the map and this caller, is nobody
+/// else.
+fn done(renewing: &Renewing, key: &Key, turn: Arc<tokio::sync::Mutex<()>>) {
+    let mut renewing = renewing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if Arc::strong_count(&turn) <= 2 {
+        renewing.remove(key);
+    }
+}
+
+/// An account's tokens, read from its row.
+fn tokens(row: &sqlx::postgres::PgRow) -> Result<Tokens, sqlx::Error> {
+    Ok(Tokens { access_token: row.try_get("access_token")?, access_expires: row.try_get("access_expires")?, refresh_token: row.try_get("refresh_token")?, id_token: row.try_get("id_token")? })
 }
 
 impl Store {
@@ -95,9 +169,20 @@ impl Store {
     async fn pool(&self, client: &Client) -> Result<&PgPool, String> {
         self.pool
             .get_or_try_init(|| async {
-                let pool = PgPoolOptions::new().max_connections(4).connect(&client.postgres_url(Scope::Image)).await?;
-                for statement in STATEMENTS {
-                    sqlx::query(statement).execute(&pool).await?;
+                let pool = PgPoolOptions::new().max_connections(CONNECTIONS).connect(&client.postgres_url(Scope::Image)).await?;
+                let mut attempt = 1;
+                loop {
+                    let ensured = async {
+                        for statement in STATEMENTS {
+                            sqlx::query(statement).execute(&pool).await?;
+                        }
+                        Ok::<_, sqlx::Error>(())
+                    };
+                    match ensured.await {
+                        Ok(()) => break,
+                        Err(error) if attempt == ENSURED => return Err(error),
+                        Err(_) => attempt += 1,
+                    }
                 }
                 Ok(pool)
             })
@@ -127,11 +212,18 @@ impl Store {
         let mut accounts = self.rows(client).await?;
         accounts.sort_by(|a, b| a.account.cmp(&b.account));
         let (mut accounts, more_before, more_after) = page::cut(accounts, asked, |sorted, cursor| page::by_key(sorted, cursor, |account| &account.account))?;
-        for account in &mut accounts {
-            if account.username.is_none()
-                && let Ok(issuer) = identity_diverge_network::issuer(&account.issuer)
-            {
-                account.username = self.learn(client, http, issuer, &account.id).await.ok().flatten();
+        // Every account of the page with no username kept is asked at
+        // once, not one after another.
+        let learned = join_all(accounts.iter().map(|account| async move {
+            match (&account.username, identity_diverge_network::issuer(&account.issuer)) {
+                (None, Ok(issuer)) => self.learn(client, http, issuer, &account.id).await.ok().flatten(),
+                _ => None,
+            }
+        }))
+        .await;
+        for (account, learned) in accounts.iter_mut().zip(learned) {
+            if account.username.is_none() {
+                account.username = learned;
             }
         }
         Ok((accounts, more_before, more_after))
@@ -231,61 +323,118 @@ impl Store {
     }
 
     /// The token, `which` of the two, of the account `id` at `issuer`,
-    /// good to use now. One transaction, the row locked in it. In
-    /// order:
+    /// good to use now. See [Many callers at once](self). In order:
     ///
-    /// 1. **The row is read, and locked**, `for update`: of two calls
-    ///    that find a token expired, one renews it and the other
-    ///    waits, and reads what the first wrote.
-    /// 2. **A token still good is answered** as it is.
-    /// 3. **Any other is renewed**, the row written and the
-    ///    transaction committed, before the token is answered: the
-    ///    lock is let go before the request the token is for.
-    /// 4. **Signed out.** A renewal the issuer refuses, and one that
+    /// 1. **The row is read, with no lock.** A token still good is
+    ///    answered as it is. An account that is not kept is the
+    ///    failure.
+    /// 2. **Any other waits its turn in this program**, holding
+    ///    nothing, and then its turn in the store. From here on it is
+    ///    a task of its own, which ends when the renewal has, whether
+    ///    or not its caller is still there.
+    /// 3. **In the store's turn the row is read again, locked.** A
+    ///    token good by now, renewed by whoever was before, is
+    ///    answered, and nothing is renewed.
+    /// 4. **Otherwise it is renewed**, the row written and the lock let
+    ///    go, before the token is answered: no lock is held during the
+    ///    request the token is for.
+    /// 5. **Signed out.** A renewal the issuer refuses, and one that
     ///    answers a token no better, leave the row as it was, and say
     ///    the account is signed out.
-    pub async fn token(&self, client: &Client, http: &reqwest::Client, issuer: &Issuer, id: &str, which: Which) -> Result<String, String> {
-        let account = format!("{}.{id}", issuer.name);
-        let signed_out = || format!("the account {account} is signed out at its issuer: sign it in again");
-        let mut transaction = self.pool(client).await?.begin().await.map_err(failed)?;
+    pub async fn token(&self, client: &Client, http: &reqwest::Client, issuer: &'static Issuer, id: &str, which: Which) -> Result<String, String> {
+        let pool = self.pool(client).await?;
         // Rule 1.
-        let row = sqlx::query("select access_token, access_expires, refresh_token, id_token from accounts where issuer = $1 and id = $2 for update")
-            .bind(issuer.name)
-            .bind(id)
-            .fetch_optional(&mut *transaction)
-            .await
-            .map_err(failed)?
-            .ok_or_else(|| format!("no account {account} is kept"))?;
-        let read = |column: &str| row.try_get::<Option<String>, _>(column).map_err(failed);
-        let mut tokens = Tokens { access_token: read("access_token")?, access_expires: row.try_get("access_expires").map_err(failed)?, refresh_token: read("refresh_token")?, id_token: read("id_token")? };
-        // Rule 2.
-        if let Some(token) = tokens.good(which, now()) {
+        let row = sqlx::query("select access_token, access_expires, refresh_token, id_token from accounts where issuer = $1 and id = $2").bind(issuer.name).bind(id).fetch_optional(pool).await.map_err(failed)?;
+        let row = row.ok_or_else(|| format!("no account {}.{id} is kept", issuer.name))?;
+        if let Some(token) = tokens(&row).map_err(failed)?.good(which, now()) {
             return Ok(token.to_string());
         }
-        // Rules 3 and 4.
-        tokens.renew(http, issuer, now()).await.map_err(|error| match error {
-            Error::Refused { .. } => signed_out(),
-            error => format!("the account {account} could not be renewed at its issuer: {error}"),
-        })?;
-        let token = tokens.good(which, now()).map(str::to_string).ok_or_else(signed_out)?;
-        sqlx::query("update accounts set access_token = $3, access_expires = $4, refresh_token = $5, id_token = $6 where issuer = $1 and id = $2")
-            .bind(issuer.name)
-            .bind(id)
-            .bind(&tokens.access_token)
-            .bind(tokens.access_expires)
-            .bind(&tokens.refresh_token)
-            .bind(&tokens.id_token)
-            .execute(&mut *transaction)
-            .await
-            .map_err(failed)?;
-        transaction.commit().await.map_err(failed)?;
-        Ok(token)
+        // Rule 2.
+        let (renewing, pool, http, id) = (Arc::clone(&self.renewing), pool.clone(), http.clone(), id.to_string());
+        let renewal = tokio::spawn(async move {
+            let key: Key = (issuer.name.to_string(), id.clone());
+            let turn = turn(&renewing, &key);
+            let renewed = {
+                let _held = turn.lock().await;
+                renew(&pool, &http, issuer, &id, which).await
+            };
+            done(&renewing, &key, turn);
+            renewed
+        });
+        renewal.await.map_err(|error| format!("the renewal of the account did not end: {error}"))?
     }
+}
+
+/// The store's turn at renewing the account `id` at `issuer`: rules 3
+/// to 5 of [`Store::token`]. One transaction, the row locked in it,
+/// which is what holds another program off: of two that find a token
+/// expired, one renews it and the other waits, and reads what the
+/// first wrote.
+async fn renew(pool: &PgPool, http: &reqwest::Client, issuer: &Issuer, id: &str, which: Which) -> Result<String, String> {
+    let account = format!("{}.{id}", issuer.name);
+    let signed_out = || format!("the account {account} is signed out at its issuer: sign it in again");
+    let mut transaction = pool.begin().await.map_err(failed)?;
+    // Rule 3.
+    let row = sqlx::query("select access_token, access_expires, refresh_token, id_token from accounts where issuer = $1 and id = $2 for update")
+        .bind(issuer.name)
+        .bind(id)
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(failed)?
+        .ok_or_else(|| format!("no account {account} is kept"))?;
+    let mut tokens = tokens(&row).map_err(failed)?;
+    if let Some(token) = tokens.good(which, now()) {
+        let token = token.to_string();
+        // Ended here, and not left to end by itself: the lock is let
+        // go before the token is answered.
+        transaction.rollback().await.map_err(failed)?;
+        return Ok(token);
+    }
+    // Rules 4 and 5.
+    tokens.renew(http, issuer, now()).await.map_err(|error| match error {
+        Error::Refused { .. } => signed_out(),
+        error => format!("the account {account} could not be renewed at its issuer: {error}"),
+    })?;
+    let token = tokens.good(which, now()).map(str::to_string).ok_or_else(signed_out)?;
+    sqlx::query("update accounts set access_token = $3, access_expires = $4, refresh_token = $5, id_token = $6 where issuer = $1 and id = $2")
+        .bind(issuer.name)
+        .bind(id)
+        .bind(&tokens.access_token)
+        .bind(tokens.access_expires)
+        .bind(&tokens.refresh_token)
+        .bind(&tokens.id_token)
+        .execute(&mut *transaction)
+        .await
+        .map_err(failed)?;
+    transaction.commit().await.map_err(failed)?;
+    Ok(token)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_account_being_renewed_has_one_lock_and_one_that_is_not_has_none() {
+        let store = Store::default();
+        let key: Key = ("github".to_string(), "12345".to_string());
+        let other: Key = ("google".to_string(), "9".to_string());
+        // Two callers for one account share its lock; another account has its own.
+        let renewing = &store.renewing;
+        let (first, second, third) = (turn(renewing, &key), turn(renewing, &key), turn(renewing, &other));
+        assert!(Arc::ptr_eq(&first, &second));
+        assert!(!Arc::ptr_eq(&first, &third));
+        let held = |store: &Store| store.renewing.lock().expect("the map").len();
+        assert_eq!(held(&store), 2);
+        // While another holds or waits for it, the lock is kept.
+        done(renewing, &key, first);
+        assert_eq!(held(&store), 2);
+        // The last one done with it forgets it.
+        done(renewing, &key, second);
+        assert_eq!(held(&store), 1);
+        done(renewing, &other, third);
+        assert_eq!(held(&store), 0);
+    }
 
     #[test]
     fn an_account_with_no_username_says_null() {

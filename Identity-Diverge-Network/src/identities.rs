@@ -11,7 +11,6 @@
 //! Every ask here is made as the account: its issuer's token as the
 //! bearer, and its issuer named in a header.
 
-use diverge_sdk::container_proxy::inside::Client;
 use diverge_sdk::daemon::endpoints::identities::list::client::execute::execute;
 use diverge_sdk::daemon::endpoints::identities::list::client::request::{Filter, Frame as Request};
 use diverge_sdk::daemon::endpoints::identities::list::server::response::Frame as Answer;
@@ -122,14 +121,13 @@ async fn account(state: &Shared, named: &str) -> Result<(&'static Issuer, String
 
 /// The subjects of `identity.diverge.network` that are signed in on
 /// the daemon's host, as the daemon lists them.
-async fn on_daemon(client: &Client) -> Result<Vec<String>, String> {
-    let handle = client.daemon().await.map_err(|error| format!("the daemon could not be reached: {error}"))?;
-    let request = Request { filter: Filter { issuers: vec![ISSUER.to_string()], ..Filter::default() }, relay: None };
-    match execute(&handle, &request).await {
-        Ok(Answer::Listed(identities)) => Ok(identities.into_iter().filter(|identity| identity.issuer == ISSUER).map(|identity| identity.subject).collect()),
-        Ok(Answer::Forbidden) => Err("the daemon does not let the tool list the identities on its host".to_string()),
-        Ok(Answer::Error(error)) => Err(error.0.to_string()),
-        Err(error) => Err(format!("the daemon did not answer its identities: {error}")),
+async fn on_daemon(state: &Shared) -> Result<Vec<String>, String> {
+    let request = &Request { filter: Filter { issuers: vec![ISSUER.to_string()], ..Filter::default() }, relay: None };
+    // A list changes nothing, so one that did not answer is asked again.
+    match state.daemon.open(&state.client, "its identities", |handle| async move { execute(&handle, request).await }).await? {
+        Answer::Listed(identities) => Ok(identities.into_iter().filter(|identity| identity.issuer == ISSUER).map(|identity| identity.subject).collect()),
+        Answer::Forbidden => Err("the daemon does not let the tool list the identities on its host".to_string()),
+        Answer::Error(error) => Err(error.0.to_string()),
     }
 }
 
@@ -157,7 +155,7 @@ fn entry(subject: &Subject, on_daemon: &[String]) -> Value {
 pub async fn list(state: &Shared, parameters: List) -> Result<Value, String> {
     let (issuer, token) = account(state, &parameters.account).await?;
     // Rule 2.
-    let (answered, on_daemon) = tokio::join!(ask(&state.http, issuer, &token, Method::GET, &["subjects"]), on_daemon(&state.client));
+    let (answered, on_daemon) = tokio::join!(ask(&state.http, issuer, &token, Method::GET, &["subjects"]), on_daemon(state));
     let (answered, on_daemon) = (answered?, on_daemon?);
     if answered.status != 200 {
         return Err(refused(&answered));

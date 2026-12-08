@@ -74,8 +74,8 @@ pub async fn add(state: &Shared, parameters: Add) -> Result<Value, String> {
     let token = state.store.token(&state.client, &state.http, issuer, id, issuer.presents).await?;
     // Rule 3.
     let request = Request { issuer: ISSUER.to_string(), subject: subject.clone(), client_id: CLIENT_ID.to_string(), scope: None, resource: None, relay: None };
-    let handle = state.client.daemon().await.map_err(|error| format!("the daemon could not be reached: {error}"))?;
-    let (mut answers, _login) = execute(&handle, &request).await.map_err(|error| format!("the login could not be asked of the daemon: {error}"))?;
+    let request = &request;
+    let (mut answers, _login) = state.daemon.open(&state.client, "the login", |handle| async move { execute(&handle, request).await }).await?;
     // Rules 4 and 5.
     loop {
         let why = match answers.next().await {

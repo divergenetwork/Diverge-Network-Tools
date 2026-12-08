@@ -130,8 +130,8 @@ pub async fn add(state: &Shared, parameters: Add) -> Result<Value, String> {
     // Rule 2.
     let text = asked(parameters.issuer, &device.verification_uri, device.verification_uri_complete.as_deref(), &device.user_code, device.expires_in / 60);
     let request = Request { request: vec![ContentBlock::text(text)], to: parameters.recipients.map_or(To::All, To::Only), relay: None };
-    let handle = state.client.daemon().await.map_err(|error| format!("the daemon could not be reached: {error}"))?;
-    let (mut answers, withdraw) = execute(&handle, &request).await.map_err(|error| format!("the request to sign in could not be made: {error}"))?;
+    let request = &request;
+    let (mut answers, withdraw) = state.daemon.open(&state.client, "the request to sign in", |handle| async move { execute(&handle, request).await }).await?;
     made(&mut answers).await?;
     // Rule 3.
     let waited = async {

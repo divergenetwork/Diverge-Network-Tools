@@ -26,6 +26,7 @@
 //! on first use.
 
 mod arguments;
+mod daemon;
 mod identities;
 mod identity;
 mod mcp;
