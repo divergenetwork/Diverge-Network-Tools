@@ -37,7 +37,7 @@ pub struct Add {
 /// Whether `name` may be an identity's: what `identity.diverge.network`
 /// takes, checked here so that nothing is begun for one it would
 /// refuse.
-fn named(name: &str) -> bool {
+pub fn named(name: &str) -> bool {
     (1..=64).contains(&name.len()) && name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_')
 }
 

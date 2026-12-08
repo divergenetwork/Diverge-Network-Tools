@@ -26,10 +26,12 @@ static REGISTERED: OnceLock<Request> = OnceLock::new();
 /// 2. **To sign an identity in on the daemon's host.** Two grants: the
 ///    login that makes, of an identity that is not on the host yet,
 ///    and the login that replaces, of one that is.
+/// 3. **To list the identities on the daemon's host**, so that
+///    `list_identities` can say which of an account's are there.
 fn permissions() -> Vec<Grant> {
     vec![
         Grant::Identities(identities::Permission::Make(vec![identities::Make::Login])),
-        Grant::Identities(identities::Permission::Over { actions: vec![identities::Over::Login], within: Reach::Any }),
+        Grant::Identities(identities::Permission::Over { actions: vec![identities::Over::Login, identities::Over::List], within: Reach::Any }),
         Grant::Accounts(accounts::Permission::Over { actions: vec![accounts::Over::Request], within: Reach::Any }),
         Grant::Agents(agents::Permission::Over { actions: vec![agents::Over::Request], within: agents::Within::Any }),
         Grant::StandaloneTools(standalone_tools::Permission::Over { actions: vec![standalone_tools::Over::Request], within: standalone_tools::Within::Any }),

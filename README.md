@@ -26,7 +26,10 @@ the daemon's host, with the tool approving the login as the account.
 | `add_account` | has a person sign a GitHub or a Google account in, and keeps it |
 | `remove_account` | forgets an account |
 | `set_account_username` | sets an account's username, once and for good |
+| `list_identities` | the identities an account owns, and whether each is on the daemon |
 | `add_identity` | signs an identity of an account's in on the daemon's host |
+| `list_refresh_tokens` | where one identity is signed in |
+| `delete_refresh_token` | ends one sign-in of an identity |
 
 How to use it is
 [`Identity-Diverge-Network/.diverge/DIVERGE.md`](Identity-Diverge-Network/.diverge/DIVERGE.md).

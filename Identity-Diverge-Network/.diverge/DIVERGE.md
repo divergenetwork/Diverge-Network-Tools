@@ -40,7 +40,10 @@ in through it.
 | `add_account` | has a person sign a GitHub or a Google account in, and keeps it |
 | `remove_account` | forgets an account |
 | `set_account_username` | sets an account's username, once and for good |
+| `list_identities` | the identities an account owns, and whether each is on the daemon |
 | `add_identity` | signs an identity of an account's in on the daemon's host |
+| `list_refresh_tokens` | where one identity is signed in |
+| `delete_refresh_token` | ends one sign-in of an identity |
 
 ### `list_accounts`
 
@@ -134,6 +137,32 @@ It answers `account` and `username`, as it was set.
 - A username that another account has, or that nobody may have, is
   refused: choose another.
 
+### `list_identities`
+
+The identities an account owns at `identity.diverge.network`.
+
+```json
+{ "account": "github.12345" }
+```
+
+It answers `identities`, by name:
+
+```json
+{ "identities": [
+  { "subject": "ronald.daemon", "name": "daemon", "refresh_tokens": 2, "on_daemon": true },
+  { "subject": "ronald.laptop", "name": "laptop", "refresh_tokens": 1, "on_daemon": false }
+] }
+```
+
+- **`subject`** is the whole identity, `<username>.<name>`, and
+  **`name`** its second part.
+- **`refresh_tokens`** is in how many places it is signed in.
+- **`on_daemon`** is whether the daemon's host is one of them, as the
+  daemon itself says.
+- **Only an identity signed in somewhere is listed.** One with no
+  sign-in left is gone, until it is signed in again.
+- An account with no username owns none.
+
 ### `add_identity`
 
 An identity at `identity.diverge.network` is `<username>.<name>`: the
@@ -160,6 +189,50 @@ It answers the identity: `issuer`, which is
 - **The account has a username**, or it owns no identity and the call
   is refused. `set_account_username` sets one.
 
+### `list_refresh_tokens`
+
+Where one identity is signed in. Each sign-in is one refresh token.
+
+```json
+{ "account": "github.12345", "name": "daemon" }
+```
+
+It answers `refresh_tokens`:
+
+```json
+{ "refresh_tokens": [
+  { "id": "5f0c…", "created": 1796240000, "ip": "203.0.113.7", "user_agent": "diverge-daemon/1.0.3",
+    "last_used": 1796243600, "last_ip": "203.0.113.7" }
+] }
+```
+
+- **`id`** is what `delete_refresh_token` takes.
+- **`ip`** and **`user_agent`** are from where, and by what, the
+  sign-in was begun; **`last_used`** and **`last_ip`** where it was
+  last spent. Times are seconds since 1970.
+- The token itself is never answered.
+
+### `delete_refresh_token`
+
+Ends one sign-in of an identity.
+
+```json
+{ "account": "github.12345", "name": "daemon", "id": "5f0c…" }
+```
+
+It answers `deleted`, false where the identity has no such refresh
+token.
+
+- **Whatever holds that sign-in gets no new token**, and stops working
+  as the identity within minutes: tokens already issued last until
+  they expire.
+- **On the daemon's host, that is the daemon's own use of the
+  identity.** Look at `ip` and `user_agent` before deleting one.
+- **It cannot be undone.** The identity is signed in again: with
+  `add_identity`, for the daemon's host.
+- An identity whose last refresh token is deleted is gone until it is
+  signed in again.
+
 ## What it keeps
 
 The accounts, in the **image's** database: every tool of this image on
@@ -178,3 +251,5 @@ Of the daemon, two things:
   over agents, over standalone tools and over dependency tools.
 - **To sign an identity in on its host:** `login` over identities,
   both the one that makes an identity and the one that replaces one.
+- **To list the identities on its host:** `list` over identities, for
+  `on_daemon`.

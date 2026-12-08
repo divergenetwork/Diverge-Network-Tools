@@ -15,7 +15,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::state::Shared;
-use crate::{NAME, identity, sign_in, store};
+use crate::{NAME, identities, identity, sign_in, store};
 
 /// The parameters of a tool that takes none.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -45,7 +45,7 @@ pub struct SetUsername {
 }
 
 /// Every tool's name, in the order they are listed.
-pub const NAMES: [&str; 5] = ["list_accounts", "add_account", "remove_account", "set_account_username", "add_identity"];
+pub const NAMES: [&str; 8] = ["list_accounts", "add_account", "remove_account", "set_account_username", "list_identities", "add_identity", "list_refresh_tokens", "delete_refresh_token"];
 
 /// Every tool, as `tools/list` states them.
 pub fn all() -> Vec<Tool> {
@@ -77,12 +77,29 @@ pub fn all() -> Vec<Tool> {
              `account` is the account, as `list_accounts` names it, where its `username` is null. Answers `account` and `username`, as it was set. \
              An account that already has one, and a username that is taken or may be none, are refused, and nothing changes.",
         ),
+        tool::<identities::List>(
+            "list_identities",
+            "The identities an account owns at identity.diverge.network, as `identities`, by name: each with `subject`, which is `<username>.<name>`; `name`; `refresh_tokens`, in how many places it is signed in; and `on_daemon`, whether the daemon's host is one of them. \
+             `account` is the account, as `list_accounts` names it. Only an identity signed in somewhere is listed: one with no sign-in left is gone until it is signed in again. \
+             An account with no username owns none.",
+        ),
         tool::<identity::Add>(
             "add_identity",
             "Add an identity to the daemon: sign a subject of identity.diverge.network in on the daemon's host, as one of this tool's accounts, and wait for it. \
              `account` is the account, as `list_accounts` names it, and `name` is the identity's name: the identity is `<username>.<name>`, where the username is the account's. \
              A name never used before begins a new identity; one used before signs the same identity in again. Nobody enters a code: the tool approves the login itself, as the account. \
              Answers the identity: `issuer` and `subject`. An account that has set no username owns no identity, and is refused.",
+        ),
+        tool::<identities::Tokens>(
+            "list_refresh_tokens",
+            "Where one identity is signed in, as `refresh_tokens`: one for each sign-in, with its `id`; `created`, when; `ip` and `user_agent`, from where and by what it was begun; and `last_used` and `last_ip`, where it was last spent. \
+             `account` is the account, as `list_accounts` names it, and `name` the identity's name, as `list_identities` gives it. Times are seconds since 1970. The token itself is never answered.",
+        ),
+        tool::<identities::Delete>(
+            "delete_refresh_token",
+            "End one sign-in of an identity: delete the refresh token `id`, as `list_refresh_tokens` gives it, of the identity `name` of `account`. Answers `deleted`, false where the identity has no such refresh token. \
+             Whatever holds that sign-in gets no new token, and stops working as the identity within minutes: on the daemon's host, that is the daemon's own use of it. It cannot be undone: the identity is signed in again, with `add_identity` for the daemon's host. \
+             An identity whose last refresh token is deleted is gone until it is signed in again.",
         ),
     ]
 }
@@ -108,7 +125,10 @@ async fn call(state: &Shared, name: &str, arguments: JsonObject) -> CallToolResu
                 let issuer = identity_diverge_network::issuer(issuer).map_err(|error| error.to_string())?;
                 json!({ "account": set.account, "username": state.store.set_username(&state.client, &state.http, issuer, id, &set.username).await? })
             }
+            "list_identities" => identities::list(state, parameters(arguments)?).await?,
             "add_identity" => identity::add(state, parameters(arguments)?).await?,
+            "list_refresh_tokens" => identities::tokens(state, parameters(arguments)?).await?,
+            "delete_refresh_token" => identities::delete(state, parameters(arguments)?).await?,
             _ => return Err(format!("there is no tool named {name}")),
         })
     }
