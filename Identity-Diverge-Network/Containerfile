@@ -27,6 +27,7 @@ WORKDIR /build
 # there, and only this one is built.
 COPY Cargo.toml Cargo.lock ./
 COPY Identity-Diverge-Network Identity-Diverge-Network
+COPY Registry-Diverge-Network Registry-Diverge-Network
 
 RUN cargo build --release --locked -p identity-diverge-network
 

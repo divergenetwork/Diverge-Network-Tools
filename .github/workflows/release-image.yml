@@ -4,7 +4,8 @@
 #
 # It is not run by itself. Each image has a workflow of its own that
 # calls it, run by hand: `release-identity-diverge-network.yml` for
-# Identity-Diverge-Network.
+# Identity-Diverge-Network, `release-registry-diverge-network.yml` for
+# Registry-Diverge-Network.
 #
 # WHAT IT PUBLISHES
 #

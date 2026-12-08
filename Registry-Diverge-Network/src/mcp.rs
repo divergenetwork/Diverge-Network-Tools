@@ -1,0 +1,235 @@
+//! The MCP server at `/mcp`: the tools an agent calls.
+//!
+//! To add a tool: a parameters type, an entry in [`NAMES`] and in
+//! [`all`], and an arm in [`call`].
+
+use std::sync::Arc;
+
+use rmcp::model::{CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, JsonObject, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool};
+use rmcp::service::RequestContext;
+use rmcp::{ErrorData, RoleServer, ServerHandler};
+use schemars::JsonSchema;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+use crate::state::Shared;
+use crate::{NAME, publish, tools};
+
+/// Every tool's name, in the order they are listed: what reads, what
+/// changes a namespace, and what stars.
+pub const NAMES: [&str; 23] = ["browse_repositories", "list_repositories", "get_repository", "list_tags", "get_tag", "list_manifests", "get_image", "get_image_readme", "get_image_schema", "find_digest", "create_repository", "set_repository_visibility", "delete_repository", "delete_tag", "delete_manifest", "set_diverge_version", "list_publishers", "add_publisher", "remove_publisher", "publish_image", "star_repository", "unstar_repository", "has_starred"];
+
+/// Every tool, as `tools/list` states them.
+pub fn all() -> Vec<Tool> {
+    vec![
+        tool::<tools::Browse>(
+            "browse_repositories",
+            "Every namespace's public repositories of one `type`, `agent` or `tool`, as `repositories`: each with `namespace`, `name`, `type`, `star_count`, `pull_count`, `latest_diverge_version` and when it was made and last pushed to. \
+             `sort_by` is `created`, `updated`, `stars` or `pulls`, the highest first, and `updated` where absent. A page is 10: `page` says which, from 1, and the answer says `count`, how many there are in all, and `more_before` and `more_after`. \
+             It needs no account, and reads what anyone may: a private repository is not there to it.",
+        ),
+        tool::<tools::List>(
+            "list_repositories",
+            "One namespace's public repositories, as `repositories`, each as `browse_repositories` answers one. `namespace` is an account's username. \
+             `sort_by` is `created`, `updated`, `stars` or `pulls`, the highest first, and `updated` where absent. A page is 10: `page` says which, from 1, and the answer says `count`, `more_before` and `more_after`. \
+             It needs no account, and reads what anyone may: a private repository is not there to it.",
+        ),
+        tool::<tools::Repository>(
+            "get_repository",
+            "One repository: `namespace`, `name`, `is_private`, `type`, which is `agent`, `tool` or null where no image was pushed yet, `star_count`, `pull_count`, `latest_diverge_version`, and when it was made and last pushed to. \
+             It needs no account, and reads what anyone may: a private repository is not there to it.",
+        ),
+        tool::<tools::Tags>(
+            "list_tags",
+            "A repository's tags, as `tags`, sorted by name without regard to case. `count` is how many to answer at most, 50 where absent. `more_after` says there are more: ask again with `after` the last tag answered. \
+             It needs no account, and reads what anyone may: a private repository is not there to it.",
+        ),
+        tool::<tools::Tag>(
+            "get_tag",
+            "One tag: its `name`; `digest`, the image it names, which is what a Diverge template names; `diverge_version`, the version of Diverge that image is stated as built for, or null; and when it was first and last pushed. \
+             It needs no account, and reads what anyone may: a private repository is not there to it.",
+        ),
+        tool::<tools::Manifests>(
+            "list_manifests",
+            "A repository's images, as `manifests`, the newest first: each with `digest`, `media_type`, `diverge_version`, `pull_count`, the `tags` that name it, and `images`, one for each platform with its `os`, `architecture` and `size`. \
+             With `diverge_version`, only the images stated as built for that version of Diverge or a lower one, the highest version first: the first is the one to run on that version. \
+             A page is 10: `page` says which, from 1, and the answer says `count`, `more_before` and `more_after`. \
+             It needs no account, and reads what anyone may: a private repository is not there to it.",
+        ),
+        tool::<tools::Image>(
+            "get_image",
+            "What an image says of itself, from its `DIVERGE.md`: `type`, `name`, `description`, `memory` and `disk` in bytes, and, where it states them, a tool's `mode`, `scope`, `frontend` and `api`, and an agent's `chat` and `structured_decisions`. \
+             `reference` is a tag or a digest; absent, the repository's own image, the one most recently pushed with a tag. \
+             It needs no account, and reads what anyone may: a private repository is not there to it.",
+        ),
+        tool::<tools::Image>(
+            "get_image_readme",
+            "An image's readme: the body of its `DIVERGE.md`, as Markdown. It says what the image does, the tools it serves and which of its arguments carry a credential. Read it before making an agent or a tool of the image. \
+             `reference` is a tag or a digest; absent, the repository's own image. \
+             It needs no account, and reads what anyone may: a private repository is not there to it.",
+        ),
+        tool::<tools::Image>(
+            "get_image_schema",
+            "The JSON Schema of an image's arguments, as `schema`: what the `arguments` of a template of the image may be. \
+             `reference` is a tag or a digest; absent, the repository's own image. \
+             It needs no account, and reads what anyone may: a private repository is not there to it.",
+        ),
+        tool::<tools::Digest>(
+            "find_digest",
+            "Where an image is, by its `digest`: every public repository that holds it, and in each the tags that name it. A digest held only in private repositories is not found. \
+             It needs no account, and reads what anyone may: a private repository is not there to it.",
+        ),
+        tool::<tools::Create>(
+            "create_repository",
+            "Make a repository, `repository`, in `namespace`. It is public unless `is_private` is true: a Diverge provider pulls as nobody, so an image in a private repository runs on no one's provider. \
+             A repository is an agent's or a tool's, fixed for good by the first image pushed to it. Answers the repository. One of that name already there is refused. \
+             It is done as the account whose username `namespace` is.",
+        ),
+        tool::<tools::Visibility>(
+            "set_repository_visibility",
+            "Make a repository private, or public, by `is_private`. Answers the repository. \
+             It is done as the account whose username `namespace` is.",
+        ),
+        tool::<tools::Repository>(
+            "delete_repository",
+            "Delete a repository, with its tags, its publishers and its stars. It cannot be undone: one made again under its name is a new one, with none of them. Answers `deleted`. \
+             It is done as the account whose username `namespace` is.",
+        ),
+        tool::<tools::Tag>(
+            "delete_tag",
+            "Remove a tag from a repository. The image it named stays, by its digest. Answers `deleted`. \
+             It is done as the account whose username `namespace` is.",
+        ),
+        tool::<tools::Manifest>(
+            "delete_manifest",
+            "Remove an image from a repository, by its `digest`, with the tags that name it. It cannot be undone: the image is published again to have it back. Answers `deleted`. \
+             It is done as the account whose username `namespace` is.",
+        ),
+        tool::<tools::Version>(
+            "set_diverge_version",
+            "State the version of Diverge an image is built for, as `diverge_version`, or clear it with null. `digest` is the image's, as `list_manifests` gives it. The version is one Diverge has released. Answers the manifest. \
+             It is done as the account whose username `namespace` is.",
+        ),
+        tool::<tools::Repository>(
+            "list_publishers",
+            "A repository's publishers, as `publishers`: who else may push to it, each a GitHub repository, with its `id`, `owner_id`, `repository_id` and `environment`. \
+             It is done as the account whose username `namespace` is.",
+        ),
+        tool::<tools::AddPublisher>(
+            "add_publisher",
+            "Name a GitHub repository as a publisher of a repository, so that its workflows may push to it with no secret. `owner_id` and `repository_id` are GitHub's own ids, as numbers. `environment`, where given, admits only jobs that run in that GitHub environment. \
+             Answers the publisher, with its `id`. At most 16 to a repository, and no two the same. \
+             It is done as the account whose username `namespace` is.",
+        ),
+        tool::<tools::RemovePublisher>(
+            "remove_publisher",
+            "Remove a publisher from a repository, by its `id` as `list_publishers` gives it. Answers `removed`. \
+             It is done as the account whose username `namespace` is.",
+        ),
+        tool::<publish::Publish>(
+            "publish_image",
+            "Publish images to a repository, from the daemon's Stores: `images`, each by its `digest` with the `platforms` taken of it where not all, and the `tags` to put on the result. One image with all its platforms is published as it is; several are merged into one multi-platform image, whose digest is new. \
+             The daemon gathers the images from wherever they are and has a provider push them: `provider` names one, and the daemon picks where it is absent. The repository is there already. Answers `published`: the `digest`, which a template names, the `reference`, the `tags` and the `provider`. \
+             It is done as the account whose username `namespace` is.",
+        ),
+        tool::<tools::Star>(
+            "star_repository",
+            "Star a repository, as the account whose username is `username`. Starring twice changes nothing. Answers `has_starred`.",
+        ),
+        tool::<tools::Star>(
+            "unstar_repository",
+            "Remove the star the account whose username is `username` gave a repository. Answers `has_starred`.",
+        ),
+        tool::<tools::Star>(
+            "has_starred",
+            "Whether the account whose username is `username` starred a repository, as `has_starred`.",
+        ),
+    ]
+}
+
+/// Call the tool `name` with `arguments`. A tool's own failure is its
+/// error result, for the agent to read.
+async fn call(state: &Shared, name: &str, arguments: JsonObject) -> CallToolResult {
+    let outcome: Result<Value, String> = async {
+        Ok(match name {
+            "browse_repositories" => tools::browse(state, parameters(arguments)?).await?,
+            "list_repositories" => tools::list(state, parameters(arguments)?).await?,
+            "get_repository" => tools::get(state, parameters(arguments)?).await?,
+            "list_tags" => tools::tags(state, parameters(arguments)?).await?,
+            "get_tag" => tools::tag(state, parameters(arguments)?).await?,
+            "list_manifests" => tools::manifests(state, parameters(arguments)?).await?,
+            "get_image" => tools::image(state, parameters(arguments)?).await?,
+            "get_image_readme" => tools::readme(state, parameters(arguments)?).await?,
+            "get_image_schema" => tools::schema(state, parameters(arguments)?).await?,
+            "find_digest" => tools::digest(state, parameters(arguments)?).await?,
+            "create_repository" => tools::create(state, parameters(arguments)?).await?,
+            "set_repository_visibility" => tools::visibility(state, parameters(arguments)?).await?,
+            "delete_repository" => tools::delete(state, parameters(arguments)?).await?,
+            "delete_tag" => tools::delete_tag(state, parameters(arguments)?).await?,
+            "delete_manifest" => tools::delete_manifest(state, parameters(arguments)?).await?,
+            "set_diverge_version" => tools::version(state, parameters(arguments)?).await?,
+            "list_publishers" => tools::publishers(state, parameters(arguments)?).await?,
+            "add_publisher" => tools::add_publisher(state, parameters(arguments)?).await?,
+            "remove_publisher" => tools::remove_publisher(state, parameters(arguments)?).await?,
+            "publish_image" => publish::publish(state, parameters(arguments)?).await?,
+            "star_repository" => tools::star_repository(state, parameters(arguments)?).await?,
+            "unstar_repository" => tools::unstar_repository(state, parameters(arguments)?).await?,
+            "has_starred" => tools::has_starred(state, parameters(arguments)?).await?,
+            _ => return Err(format!("there is no tool named {name}")),
+        })
+    }
+    .await;
+    match outcome {
+        Ok(Value::String(said)) => CallToolResult::success(vec![ContentBlock::text(said)]),
+        Ok(value) => CallToolResult::structured(value),
+        Err(why) => CallToolResult::error(vec![ContentBlock::text(why)]),
+    }
+}
+
+/// A tool, its input schema the JSON Schema of its parameters.
+fn tool<P: JsonSchema>(name: &'static str, description: &'static str) -> Tool {
+    let schema = serde_json::to_value(schemars::schema_for!(P)).ok().and_then(|value| value.as_object().cloned()).unwrap_or_default();
+    Tool::new(name, description, Arc::new(schema))
+}
+
+/// The call's arguments, read as the tool's parameters.
+fn parameters<P: DeserializeOwned>(arguments: JsonObject) -> Result<P, String> {
+    serde_json::from_value(Value::Object(arguments)).map_err(|error| format!("the parameters are not what this tool takes: {error}"))
+}
+
+/// The MCP server: one for each session the proxy opens, all sharing
+/// the container's state.
+#[derive(Clone)]
+pub struct Server(pub Shared);
+
+impl ServerHandler for Server {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_server_info(Implementation::new(NAME, env!("CARGO_PKG_VERSION")))
+    }
+
+    async fn list_tools(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListToolsResult, ErrorData> {
+        Ok(ListToolsResult::with_all_items(all()))
+    }
+
+    async fn call_tool(&self, request: CallToolRequestParams, _context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
+        if !NAMES.contains(&request.name.as_ref()) {
+            return Err(ErrorData::invalid_params(format!("there is no tool named {}", request.name), None));
+        }
+        Ok(CallToolResponse::from(call(&self.0, &request.name, request.arguments.unwrap_or_default()).await))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_name_is_a_tool_and_no_description_breaks_a_line() {
+        let tools = all();
+        assert_eq!(tools.iter().map(|tool| tool.name.as_ref()).collect::<Vec<_>>(), NAMES);
+        for tool in &tools {
+            let description = tool.description.as_deref().unwrap_or_default();
+            assert!(!description.is_empty() && !description.contains('\n') && !description.contains("  "), "{}: {description:?}", tool.name);
+        }
+    }
+}

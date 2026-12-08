@@ -1894,6 +1894,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "registry-diverge-network"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "diverge-sdk",
+ "futures-util",
+ "reqwest",
+ "rmcp",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "reqwest"
 version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

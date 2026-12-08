@@ -6,8 +6,7 @@ let agents use the Diverge network's own services.
 | image | folder | what it is |
 |---|---|---|
 | [`registry.diverge.network/diverge/identity-diverge-network`](https://diverge.network/registry/diverge/identity-diverge-network) | [`Identity-Diverge-Network`](Identity-Diverge-Network) | accounts at `identity.diverge.network`, and the identities they own |
-
-A tool for the registry is to come, as an image of its own.
+| [`registry.diverge.network/diverge/registry-diverge-network`](https://diverge.network/registry/diverge/registry-diverge-network) | [`Registry-Diverge-Network`](Registry-Diverge-Network) | `registry.diverge.network`: what it holds read, repositories managed, images published |
 
 ## Identity-Diverge-Network
 
@@ -35,17 +34,33 @@ How to use it is
 [`Identity-Diverge-Network/.diverge/DIVERGE.md`](Identity-Diverge-Network/.diverge/DIVERGE.md).
 It is built for Diverge 1.0.3.
 
+## Registry-Diverge-Network
+
+It reads what the registry holds: repositories, their tags and
+images, and what each image says of itself. That needs no account, and
+works.
+
+It is also to manage what an account owns there, and to publish
+images from the daemon's Stores: repositories made and deleted, tags
+and images removed, publishers named, the version of Diverge an image
+is built for stated, and stars. Those tools are written, and are
+refused when called: where the tool has an account's credential from
+is not decided yet.
+
+How to use it is
+[`Registry-Diverge-Network/.diverge/DIVERGE.md`](Registry-Diverge-Network/.diverge/DIVERGE.md).
+
 ## Releasing
 
 Each image is released by hand, from Actions: **release
-identity-diverge-network**. Its version is the `version` in the
-image's own `Cargo.toml`, and it is published under
-`registry.diverge.network/diverge/`, tagged with that version and
-`latest`.
+identity-diverge-network** or **release registry-diverge-network**.
+Its version is the `version` in the image's own `Cargo.toml`, and it
+is published under `registry.diverge.network/diverge/`, tagged with
+that version and `latest`.
 
-The registry repository `diverge/identity-diverge-network` is not made
-yet, and neither is its trusted publisher. A release fails in its first
-job, saying so, until both are there.
+Neither image's registry repository is made yet, and neither is its
+trusted publisher. A release fails in its first job, saying so, until
+both are there.
 
 ## License
 

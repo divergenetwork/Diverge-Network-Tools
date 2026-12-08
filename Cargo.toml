@@ -2,7 +2,7 @@
 # Each member is one of its images.
 [workspace]
 resolver = "3"
-members = ["Identity-Diverge-Network"]
+members = ["Identity-Diverge-Network", "Registry-Diverge-Network"]
 
 [workspace.package]
 edition = "2024"
