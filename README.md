@@ -44,12 +44,16 @@ It reads what the registry holds: repositories, their tags and
 images, and what each image says of itself. That needs no account, and
 works.
 
-It is also to manage what an account owns there, and to publish
-images from the daemon's Stores: repositories made and deleted, tags
-and images removed, publishers named, the version of Diverge an image
-is built for stated, and stars. Those tools are written, and are
-refused when called: where the tool has an account's credential from
-is not decided yet.
+It also manages what an account owns there, and publishes images
+from the daemon's Stores: repositories made and deleted, tags and
+images removed, publishers named, the version of Diverge an image is
+built for stated, and stars. Every tool takes an `account` to act as.
+
+It keeps no account itself: it asks the identity tool for an
+account's token, through the daemon. That is written, and does not
+work yet: the identity tool it asks is a placeholder in this build. So
+a read as nobody works, and whatever needs a credential is refused,
+saying so.
 
 How to use it is
 [`Registry-Diverge-Network/.diverge/DIVERGE.md`](Registry-Diverge-Network/.diverge/DIVERGE.md).

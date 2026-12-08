@@ -26,123 +26,123 @@ pub fn all() -> Vec<Tool> {
             "browse_repositories",
             "Every namespace's public repositories of one `type`, `agent` or `tool`, as `repositories`: each with `namespace`, `name`, `type`, `star_count`, `pull_count`, `latest_diverge_version` and when it was made and last pushed to. \
              `sort_by` is `created`, `updated`, `stars` or `pulls`, the highest first, and `updated` where absent. A page is 10: `page` says which, from 1, and the answer says `count`, how many there are in all, and `more_before` and `more_after`. \
-             It needs no account, and reads what anyone may: a private repository is not there to it.",
+             With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
         ),
         tool::<tools::List>(
             "list_repositories",
             "One namespace's public repositories, as `repositories`, each as `browse_repositories` answers one. `namespace` is an account's username. \
              `sort_by` is `created`, `updated`, `stars` or `pulls`, the highest first, and `updated` where absent. A page is 10: `page` says which, from 1, and the answer says `count`, `more_before` and `more_after`. \
-             It needs no account, and reads what anyone may: a private repository is not there to it.",
+             With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
         ),
         tool::<tools::Repository>(
             "get_repository",
             "One repository: `namespace`, `name`, `is_private`, `type`, which is `agent`, `tool` or null where no image was pushed yet, `star_count`, `pull_count`, `latest_diverge_version`, and when it was made and last pushed to. \
-             It needs no account, and reads what anyone may: a private repository is not there to it.",
+             With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
         ),
         tool::<tools::Tags>(
             "list_tags",
             "A repository's tags, as `tags`, sorted by name without regard to case. `count` is how many to answer at most, 50 where absent. `more_after` says there are more: ask again with `after` the last tag answered. \
-             It needs no account, and reads what anyone may: a private repository is not there to it.",
+             With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
         ),
         tool::<tools::Tag>(
             "get_tag",
             "One tag: its `name`; `digest`, the image it names, which is what a Diverge template names; `diverge_version`, the version of Diverge that image is stated as built for, or null; and when it was first and last pushed. \
-             It needs no account, and reads what anyone may: a private repository is not there to it.",
+             With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
         ),
         tool::<tools::Manifests>(
             "list_manifests",
             "A repository's images, as `manifests`, the newest first: each with `digest`, `media_type`, `diverge_version`, `pull_count`, the `tags` that name it, and `images`, one for each platform with its `os`, `architecture` and `size`. \
              With `diverge_version`, only the images stated as built for that version of Diverge or a lower one, the highest version first: the first is the one to run on that version. \
              A page is 10: `page` says which, from 1, and the answer says `count`, `more_before` and `more_after`. \
-             It needs no account, and reads what anyone may: a private repository is not there to it.",
+             With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
         ),
         tool::<tools::Image>(
             "get_image",
             "What an image says of itself, from its `DIVERGE.md`: `type`, `name`, `description`, `memory` and `disk` in bytes, and, where it states them, a tool's `mode`, `scope`, `frontend` and `api`, and an agent's `chat` and `structured_decisions`. \
              `reference` is a tag or a digest; absent, the repository's own image, the one most recently pushed with a tag. \
-             It needs no account, and reads what anyone may: a private repository is not there to it.",
+             With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
         ),
         tool::<tools::Image>(
             "get_image_readme",
             "An image's readme: the body of its `DIVERGE.md`, as Markdown. It says what the image does, the tools it serves and which of its arguments carry a credential. Read it before making an agent or a tool of the image. \
              `reference` is a tag or a digest; absent, the repository's own image. \
-             It needs no account, and reads what anyone may: a private repository is not there to it.",
+             With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
         ),
         tool::<tools::Image>(
             "get_image_schema",
             "The JSON Schema of an image's arguments, as `schema`: what the `arguments` of a template of the image may be. \
              `reference` is a tag or a digest; absent, the repository's own image. \
-             It needs no account, and reads what anyone may: a private repository is not there to it.",
+             With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
         ),
         tool::<tools::Digest>(
             "find_digest",
             "Where an image is, by its `digest`: every public repository that holds it, and in each the tags that name it. A digest held only in private repositories is not found. \
-             It needs no account, and reads what anyone may: a private repository is not there to it.",
+             With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
         ),
         tool::<tools::Create>(
             "create_repository",
             "Make a repository, `repository`, in `namespace`. It is public unless `is_private` is true: a Diverge provider pulls as nobody, so an image in a private repository runs on no one's provider. \
              A repository is an agent's or a tool's, fixed for good by the first image pushed to it. Answers the repository. One of that name already there is refused. \
-             It is done as the account whose username `namespace` is.",
+             It is done as the account whose username `namespace` is, or as `account` where one is named.",
         ),
         tool::<tools::Visibility>(
             "set_repository_visibility",
             "Make a repository private, or public, by `is_private`. Answers the repository. \
-             It is done as the account whose username `namespace` is.",
+             It is done as the account whose username `namespace` is, or as `account` where one is named.",
         ),
         tool::<tools::Repository>(
             "delete_repository",
             "Delete a repository, with its tags, its publishers and its stars. It cannot be undone: one made again under its name is a new one, with none of them. Answers `deleted`. \
-             It is done as the account whose username `namespace` is.",
+             It is done as the account whose username `namespace` is, or as `account` where one is named.",
         ),
         tool::<tools::Tag>(
             "delete_tag",
             "Remove a tag from a repository. The image it named stays, by its digest. Answers `deleted`. \
-             It is done as the account whose username `namespace` is.",
+             It is done as the account whose username `namespace` is, or as `account` where one is named.",
         ),
         tool::<tools::Manifest>(
             "delete_manifest",
             "Remove an image from a repository, by its `digest`, with the tags that name it. It cannot be undone: the image is published again to have it back. Answers `deleted`. \
-             It is done as the account whose username `namespace` is.",
+             It is done as the account whose username `namespace` is, or as `account` where one is named.",
         ),
         tool::<tools::Version>(
             "set_diverge_version",
             "State the version of Diverge an image is built for, as `diverge_version`, or clear it with null. `digest` is the image's, as `list_manifests` gives it. The version is one Diverge has released. Answers the manifest. \
-             It is done as the account whose username `namespace` is.",
+             It is done as the account whose username `namespace` is, or as `account` where one is named.",
         ),
         tool::<tools::Repository>(
             "list_publishers",
             "A repository's publishers, as `publishers`: who else may push to it, each a GitHub repository, with its `id`, `owner_id`, `repository_id` and `environment`. \
-             It is done as the account whose username `namespace` is.",
+             It is done as the account whose username `namespace` is, or as `account` where one is named.",
         ),
         tool::<tools::AddPublisher>(
             "add_publisher",
             "Name a GitHub repository as a publisher of a repository, so that its workflows may push to it with no secret. `owner_id` and `repository_id` are GitHub's own ids, as numbers. `environment`, where given, admits only jobs that run in that GitHub environment. \
              Answers the publisher, with its `id`. At most 16 to a repository, and no two the same. \
-             It is done as the account whose username `namespace` is.",
+             It is done as the account whose username `namespace` is, or as `account` where one is named.",
         ),
         tool::<tools::RemovePublisher>(
             "remove_publisher",
             "Remove a publisher from a repository, by its `id` as `list_publishers` gives it. Answers `removed`. \
-             It is done as the account whose username `namespace` is.",
+             It is done as the account whose username `namespace` is, or as `account` where one is named.",
         ),
         tool::<publish::Publish>(
             "publish_image",
             "Publish images to a repository, from the daemon's Stores: `images`, each by its `digest` with the `platforms` taken of it where not all, and the `tags` to put on the result. One image with all its platforms is published as it is; several are merged into one multi-platform image, whose digest is new. \
              The daemon gathers the images from wherever they are and has a provider push them: `provider` names one, and the daemon picks where it is absent. The repository is there already. Answers `published`: the `digest`, which a template names, the `reference`, the `tags` and the `provider`. \
-             It is done as the account whose username `namespace` is.",
+             It is done as the account whose username `namespace` is, or as `account` where one is named.",
         ),
         tool::<tools::Star>(
             "star_repository",
-            "Star a repository, as the account whose username is `username`. Starring twice changes nothing. Answers `has_starred`.",
+            "Star a repository, as `account`: an account's username, or the account as the identity tool names it. Starring twice changes nothing. Answers `has_starred`.",
         ),
         tool::<tools::Star>(
             "unstar_repository",
-            "Remove the star the account whose username is `username` gave a repository. Answers `has_starred`.",
+            "Remove the star `account` gave a repository. Answers `has_starred`.",
         ),
         tool::<tools::Star>(
             "has_starred",
-            "Whether the account whose username is `username` starred a repository, as `has_starred`.",
+            "Whether `account` starred a repository, as `has_starred`.",
         ),
     ]
 }

@@ -25,13 +25,33 @@ A repository there is `<namespace>/<repository>`. A namespace is an
 account's **username**, the one it set at `identity.diverge.network`,
 and only that account changes what is in it.
 
-## Not all of it works yet
+## Accounts, and where their credentials come from
 
-**What reads the public registry works.** It needs no account.
+The registry takes an account's own sign-in, and this tool keeps no
+account. The **identity tool**, Identity-Diverge-Network, does. This
+tool asks it for an account's token, through the daemon, when a
+request needs one.
 
-**What changes anything does not, yet.** Each such tool is here, and
-is refused when called: where this tool has an account's credential
-from is not decided. They are marked below.
+Every tool here takes an `account`: the account to act as, by its
+username, as `ronald` is, or as the identity tool's `list_accounts`
+names it, as `github.12345` is.
+
+- **A read** with no `account` is made as nobody, and reads what
+  anyone may. With one, it reads that account's private repositories
+  too.
+- **A change to a namespace** with no `account` is made as the account
+  whose username the namespace is. One may be named all the same.
+- **A star** always names its account.
+
+**Not working yet: everything that needs a credential.** This build
+does not know the identity tool it would ask: where that goes is a
+placeholder. So a read as nobody works, and every call that names an
+`account`, or changes anything, is refused, saying so.
+
+For it to work, three things are true: the identity tool is deployed
+as a dependency tool on the daemon, which an agent declaring it does;
+the account is one it keeps; and the daemon lets this tool use its
+API.
 
 ## Arguments
 
@@ -39,8 +59,7 @@ None: `{}`.
 
 ## Tools that read
 
-They need no account, and read what anyone may. A private repository
-is not there to them.
+With no `account` they need none, and read what anyone may.
 
 | tool | what it answers |
 |---|---|
@@ -65,9 +84,10 @@ The three that read an image take a `reference`, a tag or a digest.
 Absent, they read the repository's own image: the one most recently
 pushed with a tag.
 
-## Tools that change a namespace (not available yet)
+## Tools that change a namespace
 
-Each is done as the account whose username the `namespace` is.
+Each is done as the account whose username the `namespace` is, or as
+`account` where one is named.
 
 | tool | what it does |
 |---|---|
@@ -86,9 +106,9 @@ Each is done as the account whose username the `namespace` is.
 the images from wherever they are, merges several into one, and has a
 provider push the result. The repository is there already.
 
-## Tools of a star (not available yet)
+## Tools of a star
 
-Each is done as the account a caller names by its `username`.
+Each is done as the `account` named.
 
 | tool | what it does |
 |---|---|
@@ -101,4 +121,12 @@ Each is done as the account a caller names by its `username`.
 256 MiB of memory and 256 MiB of disk, and the network: it reaches
 `registry.diverge.network`.
 
-Of the daemon, one thing: to publish images, for `publish_image`.
+Of the daemon, two things:
+
+- **To use the identity tool's API**, and no other tool's: `api` over
+  that one dependency tool.
+- **To publish images**, for `publish_image`.
+
+A credential had of the identity tool is kept in memory for a minute
+at most, and never past the token's own expiry. It is never answered
+to a caller, and never written anywhere.

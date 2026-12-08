@@ -42,6 +42,11 @@ pub struct Publish {
     /// daemon picks one.
     #[serde(default)]
     pub provider: Option<Identity>,
+    /// The account to publish as: its username, or the account as the
+    /// identity tool names it, `<issuer>.<id>`. Absent, the account
+    /// whose username the namespace is.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// `publish_image`: the image published, as `published`: its `digest`,
@@ -54,11 +59,11 @@ pub async fn publish(state: &Shared, parameters: Publish) -> Result<Value, Strin
     if parameters.images.is_empty() {
         return Err("`images` names at least one image, by its digest".to_string());
     }
-    let credential = auth::of(state, &parameters.namespace).await?;
+    let credential = auth::of(state, parameters.account.as_deref().unwrap_or(&parameters.namespace)).await?;
     let reference = Reference { registry: HOST.to_string(), name: format!("{}/{}", parameters.namespace, parameters.repository) };
     let request = Request { images: parameters.images, reference, tags: parameters.tags, credential: Some(Credential { username: credential.issuer, password: credential.token }), provider: parameters.provider, relay: None };
-    let handle = state.client.daemon().await.map_err(|error| format!("the daemon could not be reached: {error}"))?;
-    let mut answers = execute(&handle, &request).await.map_err(|error| format!("the publish could not be asked of the daemon: {error}"))?;
+    let request = &request;
+    let mut answers = state.daemon.open(&state.client, "the publish", |handle| async move { execute(&handle, request).await }).await?;
     loop {
         let why = match answers.next().await {
             // Progress: a blob moved, platforms landed, images merged,

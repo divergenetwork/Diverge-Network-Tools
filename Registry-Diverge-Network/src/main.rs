@@ -25,6 +25,7 @@
 
 mod arguments;
 mod auth;
+mod daemon;
 mod mcp;
 mod publish;
 mod register;

@@ -16,7 +16,7 @@ use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::auth;
+use crate::auth::{self, Credential};
 use crate::registry::{self, ask, named};
 use crate::state::Shared;
 
@@ -69,6 +69,12 @@ pub struct Browse {
     /// Which page, from 1, of 10 each. Absent, the first.
     #[serde(default)]
     pub page: Option<u64>,
+    /// The account to act as: its username, or the account as the
+    /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
+    /// nobody, which reads what is public; for a change to a
+    /// namespace, the account whose username the namespace is.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// `list_repositories`' parameters.
@@ -83,6 +89,12 @@ pub struct List {
     /// Which page, from 1, of 10 each. Absent, the first.
     #[serde(default)]
     pub page: Option<u64>,
+    /// The account to act as: its username, or the account as the
+    /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
+    /// nobody, which reads what is public; for a change to a
+    /// namespace, the account whose username the namespace is.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// A repository, named: the parameters of every tool that takes one
@@ -94,6 +106,12 @@ pub struct Repository {
     pub namespace: String,
     /// The repository's name there.
     pub repository: String,
+    /// The account to act as: its username, or the account as the
+    /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
+    /// nobody, which reads what is public; for a change to a
+    /// namespace, the account whose username the namespace is.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// `list_tags`' parameters.
@@ -111,6 +129,12 @@ pub struct Tags {
     /// How many to answer at most. Absent, 50.
     #[serde(default)]
     pub count: Option<u64>,
+    /// The account to act as: its username, or the account as the
+    /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
+    /// nobody, which reads what is public; for a change to a
+    /// namespace, the account whose username the namespace is.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// `get_tag`'s and `delete_tag`'s parameters.
@@ -123,6 +147,12 @@ pub struct Tag {
     pub repository: String,
     /// The tag, as `1.4` and `latest` are.
     pub tag: String,
+    /// The account to act as: its username, or the account as the
+    /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
+    /// nobody, which reads what is public; for a change to a
+    /// namespace, the account whose username the namespace is.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// `list_manifests`' parameters.
@@ -141,6 +171,12 @@ pub struct Manifests {
     /// Which page, from 1, of 10 each. Absent, the first.
     #[serde(default)]
     pub page: Option<u64>,
+    /// The account to act as: its username, or the account as the
+    /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
+    /// nobody, which reads what is public; for a change to a
+    /// namespace, the account whose username the namespace is.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// The parameters of the three tools that read what an image says of
@@ -156,6 +192,12 @@ pub struct Image {
     /// the one most recently pushed with a tag.
     #[serde(default)]
     pub reference: Option<String>,
+    /// The account to act as: its username, or the account as the
+    /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
+    /// nobody, which reads what is public; for a change to a
+    /// namespace, the account whose username the namespace is.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// `find_digest`'s parameters.
@@ -164,6 +206,12 @@ pub struct Image {
 pub struct Digest {
     /// A manifest's digest, `sha256:` and 64 hexadecimal characters.
     pub digest: String,
+    /// The account to act as: its username, or the account as the
+    /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
+    /// nobody, which reads what is public; for a change to a
+    /// namespace, the account whose username the namespace is.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// `create_repository`'s parameters.
@@ -179,6 +227,12 @@ pub struct Create {
     /// may, which is what a Diverge provider needs to run its images.
     #[serde(default)]
     pub is_private: bool,
+    /// The account to act as: its username, or the account as the
+    /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
+    /// nobody, which reads what is public; for a change to a
+    /// namespace, the account whose username the namespace is.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// `set_repository_visibility`'s parameters.
@@ -191,6 +245,12 @@ pub struct Visibility {
     pub repository: String,
     /// Whether only its owner may pull it.
     pub is_private: bool,
+    /// The account to act as: its username, or the account as the
+    /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
+    /// nobody, which reads what is public; for a change to a
+    /// namespace, the account whose username the namespace is.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// `delete_manifest`'s parameters.
@@ -203,6 +263,12 @@ pub struct Manifest {
     pub repository: String,
     /// The manifest's digest, as `list_manifests` gives it.
     pub digest: String,
+    /// The account to act as: its username, or the account as the
+    /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
+    /// nobody, which reads what is public; for a change to a
+    /// namespace, the account whose username the namespace is.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// `set_diverge_version`'s parameters.
@@ -221,6 +287,12 @@ pub struct Version {
     /// required either way: leaving it out states nothing.
     #[serde(deserialize_with = "stated")]
     pub diverge_version: Option<String>,
+    /// The account to act as: its username, or the account as the
+    /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
+    /// nobody, which reads what is public; for a change to a
+    /// namespace, the account whose username the namespace is.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// A member that must be there, and may be `null`.
@@ -244,6 +316,12 @@ pub struct AddPublisher {
     /// publisher. Absent, a job in any environment, or in none.
     #[serde(default)]
     pub environment: Option<String>,
+    /// The account to act as: its username, or the account as the
+    /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
+    /// nobody, which reads what is public; for a change to a
+    /// namespace, the account whose username the namespace is.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// `remove_publisher`'s parameters.
@@ -256,6 +334,12 @@ pub struct RemovePublisher {
     pub repository: String,
     /// The publisher's `id`, as `list_publishers` gives it.
     pub id: String,
+    /// The account to act as: its username, or the account as the
+    /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
+    /// nobody, which reads what is public; for a change to a
+    /// namespace, the account whose username the namespace is.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// The parameters of the three tools of a star.
@@ -266,8 +350,25 @@ pub struct Star {
     pub namespace: String,
     /// The repository's name there.
     pub repository: String,
-    /// The username of the account the star is of.
-    pub username: String,
+    /// The account the star is of: its username, or the account as
+    /// the identity tool names it, `<issuer>.<id>`.
+    pub account: String,
+}
+
+/// The credential a read carries: the account's where one is named,
+/// and none where none is.
+async fn reader(state: &Shared, account: Option<&str>) -> Result<Option<Credential>, String> {
+    match account {
+        Some(account) => Ok(Some(auth::of(state, account).await?)),
+        None => Ok(None),
+    }
+}
+
+/// The credential a change to `namespace` carries: the account's
+/// where one is named, and otherwise the account whose username the
+/// namespace is.
+async fn owner(state: &Shared, account: Option<&str>, namespace: &str) -> Result<Credential, String> {
+    auth::of(state, account.unwrap_or(namespace)).await
 }
 
 /// A repository's two names, checked, or why they are refused.
@@ -298,7 +399,8 @@ pub async fn browse(state: &Shared, parameters: Browse) -> Result<Value, String>
         Type::Tool => "tool",
     };
     let query = [("type", kind.to_string()), ("sort_by", parameters.sort_by.name().to_string()), ("page", number.to_string())];
-    let answered = ask(&state.http, Method::GET, &["repositories"], &query, None, None).await?;
+    let reader = reader(state, parameters.account.as_deref()).await?;
+    let answered = ask(&state.http, Method::GET, &["repositories"], &query, None, reader.as_ref()).await?;
     Ok(registry::page("repositories", number, &answered.json()?))
 }
 
@@ -309,14 +411,16 @@ pub async fn list(state: &Shared, parameters: List) -> Result<Value, String> {
         return Err(format!("`namespace` is an account's username, and {:?} is not one", parameters.namespace));
     }
     let query = [("sort_by", parameters.sort_by.name().to_string()), ("page", number.to_string())];
-    let answered = ask(&state.http, Method::GET, &["namespaces", &parameters.namespace, "repositories"], &query, None, None).await?;
+    let reader = reader(state, parameters.account.as_deref()).await?;
+    let answered = ask(&state.http, Method::GET, &["namespaces", &parameters.namespace, "repositories"], &query, None, reader.as_ref()).await?;
     Ok(registry::page("repositories", number, &answered.json()?))
 }
 
 /// `get_repository`: one repository.
 pub async fn get(state: &Shared, parameters: Repository) -> Result<Value, String> {
     let (namespace, name) = repository(&parameters.namespace, &parameters.repository)?;
-    ask(&state.http, Method::GET, &["namespaces", namespace, "repositories", name], &[], None, None).await?.json()
+    let reader = reader(state, parameters.account.as_deref()).await?;
+    ask(&state.http, Method::GET, &["namespaces", namespace, "repositories", name], &[], None, reader.as_ref()).await?.json()
 }
 
 /// `list_tags`: a repository's tags, by name, without regard to case:
@@ -330,10 +434,11 @@ pub async fn tags(state: &Shared, parameters: Tags) -> Result<Value, String> {
     // One more than was asked for is asked of the registry, to say
     // whether there are more.
     let mut query = vec![("n", (count + 1).to_string())];
-    if let Some(after) = parameters.after {
-        query.push(("last", after));
+    if let Some(after) = &parameters.after {
+        query.push(("last", after.clone()));
     }
-    let answered = ask(&state.http, Method::GET, &["v2", namespace, name, "tags", "list"], &query, None, None).await?.json()?;
+    let reader = reader(state, parameters.account.as_deref()).await?;
+    let answered = ask(&state.http, Method::GET, &["v2", namespace, name, "tags", "list"], &query, None, reader.as_ref()).await?.json()?;
     let mut tags = answered.get("tags").and_then(Value::as_array).cloned().unwrap_or_default();
     let more_after = tags.len() as u64 > count;
     tags.truncate(count as usize);
@@ -346,7 +451,8 @@ pub async fn tag(state: &Shared, parameters: Tag) -> Result<Value, String> {
     if !named(&parameters.tag) {
         return Err(format!("`tag` is a tag, and {:?} is not one", parameters.tag));
     }
-    ask(&state.http, Method::GET, &["namespaces", namespace, "repositories", name, "tags", &parameters.tag], &[], None, None).await?.json()
+    let reader = reader(state, parameters.account.as_deref()).await?;
+    ask(&state.http, Method::GET, &["namespaces", namespace, "repositories", name, "tags", &parameters.tag], &[], None, reader.as_ref()).await?.json()
 }
 
 /// `list_manifests`: a repository's images.
@@ -354,10 +460,11 @@ pub async fn manifests(state: &Shared, parameters: Manifests) -> Result<Value, S
     let (namespace, name) = repository(&parameters.namespace, &parameters.repository)?;
     let number = page(parameters.page)?;
     let mut query = vec![("page", number.to_string())];
-    if let Some(version) = parameters.diverge_version {
-        query.push(("diverge_version", version));
+    if let Some(version) = &parameters.diverge_version {
+        query.push(("diverge_version", version.clone()));
     }
-    let answered = ask(&state.http, Method::GET, &["namespaces", namespace, "repositories", name, "manifests"], &query, None, None).await?;
+    let reader = reader(state, parameters.account.as_deref()).await?;
+    let answered = ask(&state.http, Method::GET, &["namespaces", namespace, "repositories", name, "manifests"], &query, None, reader.as_ref()).await?;
     Ok(registry::page("manifests", number, &answered.json()?))
 }
 
@@ -371,7 +478,8 @@ async fn said(state: &Shared, parameters: &Image, what: &str) -> Result<registry
         }
         segments.push(reference);
     }
-    ask(&state.http, Method::GET, &segments, &[], None, None).await
+    let reader = reader(state, parameters.account.as_deref()).await?;
+    ask(&state.http, Method::GET, &segments, &[], None, reader.as_ref()).await
 }
 
 /// `get_image`: what an image says of itself.
@@ -394,38 +502,39 @@ pub async fn digest(state: &Shared, parameters: Digest) -> Result<Value, String>
     if !named(&parameters.digest) {
         return Err(format!("`digest` is a manifest's digest, and {:?} is not one", parameters.digest));
     }
-    ask(&state.http, Method::GET, &["digests", &parameters.digest], &[], None, None).await?.json()
+    let reader = reader(state, parameters.account.as_deref()).await?;
+    ask(&state.http, Method::GET, &["digests", &parameters.digest], &[], None, reader.as_ref()).await?.json()
 }
 
 /// `create_repository`: a repository, made.
 pub async fn create(state: &Shared, parameters: Create) -> Result<Value, String> {
     let (namespace, name) = repository(&parameters.namespace, &parameters.repository)?;
-    let credential = auth::of(state, namespace).await?;
+    let credential = owner(state, parameters.account.as_deref(), namespace).await?;
     ask(&state.http, Method::POST, &["namespaces", namespace, "repositories"], &[], Some(&json!({ "name": name, "is_private": parameters.is_private })), Some(&credential)).await?.json()
 }
 
 /// `set_repository_visibility`: a repository made private, or public.
 pub async fn visibility(state: &Shared, parameters: Visibility) -> Result<Value, String> {
     let (namespace, name) = repository(&parameters.namespace, &parameters.repository)?;
-    let credential = auth::of(state, namespace).await?;
+    let credential = owner(state, parameters.account.as_deref(), namespace).await?;
     ask(&state.http, Method::PATCH, &["namespaces", namespace, "repositories", name], &[], Some(&json!({ "is_private": parameters.is_private })), Some(&credential)).await?.json()
 }
 
 /// `delete_repository`: a repository, deleted.
 pub async fn delete(state: &Shared, parameters: Repository) -> Result<Value, String> {
     let (namespace, name) = repository(&parameters.namespace, &parameters.repository)?;
-    let credential = auth::of(state, namespace).await?;
+    let credential = owner(state, parameters.account.as_deref(), namespace).await?;
     ask(&state.http, Method::DELETE, &["namespaces", namespace, "repositories", name], &[], None, Some(&credential)).await?;
     Ok(json!({ "deleted": true }))
 }
 
 /// A tag, or a manifest, removed from a repository.
-async fn remove(state: &Shared, namespace: &str, name: &str, reference: &str) -> Result<Value, String> {
+async fn remove(state: &Shared, account: Option<&str>, namespace: &str, name: &str, reference: &str) -> Result<Value, String> {
     let (namespace, name) = repository(namespace, name)?;
     if !named(reference) {
         return Err(format!("{reference:?} is no tag and no digest"));
     }
-    let credential = auth::of(state, namespace).await?;
+    let credential = owner(state, account, namespace).await?;
     ask(&state.http, Method::DELETE, &["v2", namespace, name, "manifests", reference], &[], None, Some(&credential)).await?;
     Ok(json!({ "deleted": true }))
 }
@@ -435,7 +544,7 @@ pub async fn delete_tag(state: &Shared, parameters: Tag) -> Result<Value, String
     if parameters.tag.contains(':') {
         return Err(format!("`tag` is a tag, and {:?} is a digest: `delete_manifest` removes an image", parameters.tag));
     }
-    remove(state, &parameters.namespace, &parameters.repository, &parameters.tag).await
+    remove(state, parameters.account.as_deref(), &parameters.namespace, &parameters.repository, &parameters.tag).await
 }
 
 /// `delete_manifest`: an image, removed, with the tags that name it.
@@ -443,7 +552,7 @@ pub async fn delete_manifest(state: &Shared, parameters: Manifest) -> Result<Val
     if !parameters.digest.contains(':') {
         return Err(format!("`digest` is a digest, as `sha256:…` is, and {:?} is not: `delete_tag` removes a tag", parameters.digest));
     }
-    remove(state, &parameters.namespace, &parameters.repository, &parameters.digest).await
+    remove(state, parameters.account.as_deref(), &parameters.namespace, &parameters.repository, &parameters.digest).await
 }
 
 /// `set_diverge_version`: the version of Diverge an image is built
@@ -453,14 +562,14 @@ pub async fn version(state: &Shared, parameters: Version) -> Result<Value, Strin
     if !named(&parameters.digest) || !parameters.digest.contains(':') {
         return Err(format!("`digest` is a digest, as `sha256:…` is, and {:?} is not", parameters.digest));
     }
-    let credential = auth::of(state, namespace).await?;
+    let credential = owner(state, parameters.account.as_deref(), namespace).await?;
     ask(&state.http, Method::PATCH, &["namespaces", namespace, "repositories", name, "manifests", &parameters.digest], &[], Some(&json!({ "diverge_version": parameters.diverge_version })), Some(&credential)).await?.json()
 }
 
 /// `list_publishers`: who else may push to a repository.
 pub async fn publishers(state: &Shared, parameters: Repository) -> Result<Value, String> {
     let (namespace, name) = repository(&parameters.namespace, &parameters.repository)?;
-    let credential = auth::of(state, namespace).await?;
+    let credential = owner(state, parameters.account.as_deref(), namespace).await?;
     ask(&state.http, Method::GET, &["namespaces", namespace, "repositories", name, "publishers"], &[], None, Some(&credential)).await?.json()
 }
 
@@ -470,10 +579,10 @@ pub async fn add_publisher(state: &Shared, parameters: AddPublisher) -> Result<V
     if parameters.owner_id == 0 || parameters.repository_id == 0 {
         return Err("`owner_id` and `repository_id` are GitHub's ids: numbers above zero".to_string());
     }
-    let credential = auth::of(state, namespace).await?;
+    let credential = owner(state, parameters.account.as_deref(), namespace).await?;
     let mut body = json!({ "kind": "github", "owner_id": parameters.owner_id, "repository_id": parameters.repository_id });
-    if let Some(environment) = parameters.environment {
-        body["environment"] = Value::String(environment);
+    if let Some(environment) = &parameters.environment {
+        body["environment"] = Value::String(environment.clone());
     }
     ask(&state.http, Method::POST, &["namespaces", namespace, "repositories", name, "publishers"], &[], Some(&body), Some(&credential)).await?.json()
 }
@@ -484,7 +593,7 @@ pub async fn remove_publisher(state: &Shared, parameters: RemovePublisher) -> Re
     if !named(&parameters.id) {
         return Err(format!("`id` is a publisher's id, and {:?} is not one", parameters.id));
     }
-    let credential = auth::of(state, namespace).await?;
+    let credential = owner(state, parameters.account.as_deref(), namespace).await?;
     ask(&state.http, Method::DELETE, &["namespaces", namespace, "repositories", name, "publishers", &parameters.id], &[], None, Some(&credential)).await?;
     Ok(json!({ "removed": true }))
 }
@@ -492,7 +601,7 @@ pub async fn remove_publisher(state: &Shared, parameters: RemovePublisher) -> Re
 /// A star, given, removed or asked after, as the account named.
 async fn star(state: &Shared, parameters: &Star, method: Method) -> Result<registry::Answered, String> {
     let (namespace, name) = repository(&parameters.namespace, &parameters.repository)?;
-    let credential = auth::of(state, &parameters.username).await?;
+    let credential = auth::of(state, &parameters.account).await?;
     ask(&state.http, method, &["repositories", namespace, name, "stars"], &[], None, Some(&credential)).await
 }
 
