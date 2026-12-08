@@ -159,6 +159,58 @@ fn done(renewing: &Renewing, key: &Key, turn: Arc<tokio::sync::Mutex<()>>) {
     }
 }
 
+/// A token, good now, and when it stops being.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Granted {
+    /// The token.
+    pub token: String,
+    /// When it expires, in seconds since 1970, or `None` for one that
+    /// does not: GitHub's.
+    pub expires: Option<i64>,
+}
+
+/// Why no token was had.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refused {
+    /// No such account is kept.
+    NotKept(String),
+    /// The account is signed out at its issuer: it is signed in again.
+    SignedOut(String),
+    /// Anything else: the database, or the issuer, could not be asked.
+    Failed(String),
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Refused::NotKept(account) => write!(f, "no account {account} is kept"),
+            Refused::SignedOut(account) => write!(f, "the account {account} is signed out at its issuer: sign it in again"),
+            Refused::Failed(why) => f.write_str(why),
+        }
+    }
+}
+
+/// When the token, `which` of the two, of `tokens` expires. The access
+/// token's is what its issuer said, and `None` where it said none. The
+/// ID token's is its own `exp`, read from it.
+fn expires(tokens: &Tokens, which: Which) -> Option<i64> {
+    match which {
+        Which::Access => tokens.access_expires,
+        Which::Id => {
+            use base64::Engine as _;
+            let payload = tokens.id_token.as_deref()?.split('.').nth(1)?;
+            let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
+            claims.get("exp")?.as_i64()
+        }
+    }
+}
+
+/// The token, `which` of the two, of `tokens`, where it is good now,
+/// with when it expires.
+fn granted(tokens: &Tokens, which: Which) -> Option<Granted> {
+    tokens.good(which, now()).map(|token| Granted { token: token.to_string(), expires: expires(tokens, which) })
+}
+
 /// An account's tokens, read from its row.
 fn tokens(row: &sqlx::postgres::PgRow) -> Result<Tokens, sqlx::Error> {
     Ok(Tokens { access_token: row.try_get("access_token")?, access_expires: row.try_get("access_expires")?, refresh_token: row.try_get("refresh_token")?, id_token: row.try_get("id_token")? })
@@ -323,7 +375,8 @@ impl Store {
     }
 
     /// The token, `which` of the two, of the account `id` at `issuer`,
-    /// good to use now. See [Many callers at once](self). In order:
+    /// good to use now, and when it expires. See
+    /// [Many callers at once](self). In order:
     ///
     /// 1. **The row is read, with no lock.** A token still good is
     ///    answered as it is. An account that is not kept is the
@@ -341,13 +394,13 @@ impl Store {
     /// 5. **Signed out.** A renewal the issuer refuses, and one that
     ///    answers a token no better, leave the row as it was, and say
     ///    the account is signed out.
-    pub async fn token(&self, client: &Client, http: &reqwest::Client, issuer: &'static Issuer, id: &str, which: Which) -> Result<String, String> {
-        let pool = self.pool(client).await?;
+    pub async fn granted(&self, client: &Client, http: &reqwest::Client, issuer: &'static Issuer, id: &str, which: Which) -> Result<Granted, Refused> {
+        let pool = self.pool(client).await.map_err(Refused::Failed)?;
         // Rule 1.
-        let row = sqlx::query("select access_token, access_expires, refresh_token, id_token from accounts where issuer = $1 and id = $2").bind(issuer.name).bind(id).fetch_optional(pool).await.map_err(failed)?;
-        let row = row.ok_or_else(|| format!("no account {}.{id} is kept", issuer.name))?;
-        if let Some(token) = tokens(&row).map_err(failed)?.good(which, now()) {
-            return Ok(token.to_string());
+        let row = sqlx::query("select access_token, access_expires, refresh_token, id_token from accounts where issuer = $1 and id = $2").bind(issuer.name).bind(id).fetch_optional(pool).await.map_err(|error| Refused::Failed(failed(error)))?;
+        let row = row.ok_or_else(|| Refused::NotKept(format!("{}.{id}", issuer.name)))?;
+        if let Some(granted) = granted(&tokens(&row).map_err(|error| Refused::Failed(failed(error)))?, which) {
+            return Ok(granted);
         }
         // Rule 2.
         let (renewing, pool, http, id) = (Arc::clone(&self.renewing), pool.clone(), http.clone(), id.to_string());
@@ -361,7 +414,41 @@ impl Store {
             done(&renewing, &key, turn);
             renewed
         });
-        renewal.await.map_err(|error| format!("the renewal of the account did not end: {error}"))?
+        renewal.await.map_err(|error| Refused::Failed(format!("the renewal of the account did not end: {error}")))?
+    }
+
+    /// The token alone: [`granted`](Self::granted), for a caller here
+    /// that uses it at once.
+    pub async fn token(&self, client: &Client, http: &reqwest::Client, issuer: &'static Issuer, id: &str, which: Which) -> Result<String, String> {
+        self.granted(client, http, issuer, id, which).await.map(|granted| granted.token).map_err(|refused| refused.to_string())
+    }
+
+    /// The account whose username is `username`: its issuer's name
+    /// and its id there, or `None` where no account kept has it. An
+    /// account whose username is not kept yet may have set this one
+    /// since, so where no row has it, each such account is asked, all
+    /// at once, and the rows read again.
+    pub async fn named(&self, client: &Client, http: &reqwest::Client, username: &str) -> Result<Option<Key>, String> {
+        let pool = self.pool(client).await?;
+        let find = || async {
+            let row = sqlx::query("select issuer, id from accounts where username = $1").bind(username).fetch_optional(pool).await.map_err(failed)?;
+            row.map(|row| Ok::<Key, sqlx::Error>((row.try_get("issuer")?, row.try_get("id")?))).transpose().map_err(failed)
+        };
+        if let Some(found) = find().await? {
+            return Ok(Some(found));
+        }
+        let unnamed = sqlx::query("select issuer, id from accounts where username is null").fetch_all(pool).await.map_err(failed)?;
+        let unnamed: Vec<Key> = unnamed.iter().map(|row| Ok::<Key, sqlx::Error>((row.try_get("issuer")?, row.try_get("id")?))).collect::<Result<_, _>>().map_err(failed)?;
+        if unnamed.is_empty() {
+            return Ok(None);
+        }
+        join_all(unnamed.iter().map(|(issuer, id)| async move {
+            if let Ok(issuer) = identity_diverge_network::issuer(issuer) {
+                let _ = self.learn(client, http, issuer, id).await;
+            }
+        }))
+        .await;
+        find().await
     }
 }
 
@@ -370,9 +457,9 @@ impl Store {
 /// which is what holds another program off: of two that find a token
 /// expired, one renews it and the other waits, and reads what the
 /// first wrote.
-async fn renew(pool: &PgPool, http: &reqwest::Client, issuer: &Issuer, id: &str, which: Which) -> Result<String, String> {
+async fn renew(pool: &PgPool, http: &reqwest::Client, issuer: &Issuer, id: &str, which: Which) -> Result<Granted, Refused> {
     let account = format!("{}.{id}", issuer.name);
-    let signed_out = || format!("the account {account} is signed out at its issuer: sign it in again");
+    let failed = |error: sqlx::Error| Refused::Failed(failed(error));
     let mut transaction = pool.begin().await.map_err(failed)?;
     // Rule 3.
     let row = sqlx::query("select access_token, access_expires, refresh_token, id_token from accounts where issuer = $1 and id = $2 for update")
@@ -381,21 +468,20 @@ async fn renew(pool: &PgPool, http: &reqwest::Client, issuer: &Issuer, id: &str,
         .fetch_optional(&mut *transaction)
         .await
         .map_err(failed)?
-        .ok_or_else(|| format!("no account {account} is kept"))?;
+        .ok_or_else(|| Refused::NotKept(account.clone()))?;
     let mut tokens = tokens(&row).map_err(failed)?;
-    if let Some(token) = tokens.good(which, now()) {
-        let token = token.to_string();
+    if let Some(granted) = granted(&tokens, which) {
         // Ended here, and not left to end by itself: the lock is let
         // go before the token is answered.
         transaction.rollback().await.map_err(failed)?;
-        return Ok(token);
+        return Ok(granted);
     }
     // Rules 4 and 5.
     tokens.renew(http, issuer, now()).await.map_err(|error| match error {
-        Error::Refused { .. } => signed_out(),
-        error => format!("the account {account} could not be renewed at its issuer: {error}"),
+        Error::Refused { .. } => Refused::SignedOut(account.clone()),
+        error => Refused::Failed(format!("the account {account} could not be renewed at its issuer: {error}")),
     })?;
-    let token = tokens.good(which, now()).map(str::to_string).ok_or_else(signed_out)?;
+    let granted = granted(&tokens, which).ok_or_else(|| Refused::SignedOut(account.clone()))?;
     sqlx::query("update accounts set access_token = $3, access_expires = $4, refresh_token = $5, id_token = $6 where issuer = $1 and id = $2")
         .bind(issuer.name)
         .bind(id)
@@ -407,7 +493,7 @@ async fn renew(pool: &PgPool, http: &reqwest::Client, issuer: &Issuer, id: &str,
         .await
         .map_err(failed)?;
     transaction.commit().await.map_err(failed)?;
-    Ok(token)
+    Ok(granted)
 }
 
 #[cfg(test)]
@@ -434,6 +520,24 @@ mod tests {
         assert_eq!(held(&store), 1);
         done(renewing, &other, third);
         assert_eq!(held(&store), 0);
+    }
+
+    #[test]
+    fn a_token_says_when_it_expires() {
+        use base64::Engine as _;
+        let far = now() + 3600;
+        // An access token expires when its issuer said, or never.
+        let github = Tokens { access_token: Some("gho_x".to_string()), access_expires: None, refresh_token: None, id_token: None };
+        assert_eq!(granted(&github, Which::Access), Some(Granted { token: "gho_x".to_string(), expires: None }));
+        let expiring = Tokens { access_expires: Some(far), ..github.clone() };
+        assert_eq!(granted(&expiring, Which::Access).expect("good").expires, Some(far));
+        // An ID token expires at its own `exp`.
+        let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!("{{\"sub\":\"1\",\"exp\":{far}}}"));
+        let google = Tokens { access_token: None, access_expires: None, refresh_token: None, id_token: Some(format!("e30.{payload}.sig")) };
+        assert_eq!(granted(&google, Which::Id).expect("good").expires, Some(far));
+        // One that has expired is not good.
+        let past = Tokens { access_expires: Some(now() - 10), ..github };
+        assert_eq!(granted(&past, Which::Access), None);
     }
 
     #[test]

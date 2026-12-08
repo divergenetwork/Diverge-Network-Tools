@@ -15,8 +15,11 @@ path = "src/main.rs"
 # The container's contract with the proxy beside it (registration, the
 # daemon, Postgres), and the accounts at identity.diverge.network.
 diverge-sdk = { workspace = true }
-# The program's door: `/register`, and the MCP server at `/mcp`.
+# The program's door: `/register`, the MCP server at `/mcp`, and the
+# API beneath `/api`.
 axum = { workspace = true }
+# An ID token's expiry, read from the token.
+base64 = { workspace = true }
 rmcp = { workspace = true }
 # Each tool's parameters state their own JSON Schema; `--schema`
 # states the arguments'.

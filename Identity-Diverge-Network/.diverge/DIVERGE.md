@@ -13,7 +13,8 @@
   "memory": 268435456,
   "disk": 268435456,
   "mode": "lazy",
-  "scope": "instance"
+  "scope": "template",
+  "api": true
 }
 ---
 # Identity-Diverge-Network
@@ -252,7 +253,54 @@ token.
 - An identity whose last refresh token is deleted is gone until it is
   signed in again.
 
+## API
+
+For another tool that works for an account at
+`identity.diverge.network` or at the registry: the account's token,
+over the tool's own connection to the daemon.
+
+| request | whose token |
+|---|---|
+| `GET /api/accounts/{account}/token` | the account written `<issuer>.<id>`, as `list_accounts` names it |
+| `GET /api/usernames/{username}/token` | the account whose username that is: the namespace it owns at the registry |
+
+Both answer the same:
+
+```json
+{ "account": "github.12345", "issuer": "github", "username": "ronald", "token": "…", "expires": null }
+```
+
+- **`token`** is the one of the account's that
+  `identity.diverge.network` and the registry take: GitHub's access
+  token, Google's ID token. It is good now, renewed first where it had
+  expired.
+- **`expires`** is when it stops being good, in seconds since 1970, or
+  `null` for one that does not expire, as GitHub's does not. Keep the
+  token until then, and ask again for the next. A token answered has
+  at least a minute left.
+- **`issuer`** is what the token is presented with: at the registry,
+  `Authorization: Bearer <issuer>:<token>`.
+- **`username`** is `null` where the account has set none.
+
+| status | meaning |
+|---|---|
+| `403` | the request carries no caller the daemon named, or is the public's |
+| `404` | no such account is kept |
+| `409` | the account is signed out at its issuer: `add_account` signs it in again |
+| `502` | the database, or the issuer, could not be asked |
+
+Each failure is `{"error":…}`.
+
+**A token is the account.** Whoever the daemon lets use this tool's
+API can act as every account it keeps, at `identity.diverge.network`
+and at the registry. Give that grant narrowly. A request through a
+public URL is always refused.
+
 ## What it keeps
+
+It is `lazy`, and its scope is `template`: declared as a dependency,
+there is one of it for every agent that declares it, from any agent
+template.
 
 The accounts, in the **image's** database: every tool of this image on
 the daemon keeps, and reaches, the same accounts. Each is kept with

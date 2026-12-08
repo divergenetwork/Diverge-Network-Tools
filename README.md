@@ -30,7 +30,11 @@ the daemon's host, with the tool approving the login as the account.
 | `list_refresh_tokens` | where one identity is signed in |
 | `delete_refresh_token` | ends one sign-in of an identity |
 
-How to use it is
+It also has an API, for another tool that works for an account: the
+account's token, good now, and when it expires. The registry tool is
+to have its credentials from there.
+
+It is lazy, and its scope is `template`. How to use it is
 [`Identity-Diverge-Network/.diverge/DIVERGE.md`](Identity-Diverge-Network/.diverge/DIVERGE.md).
 It is built for Diverge 1.0.3.
 
