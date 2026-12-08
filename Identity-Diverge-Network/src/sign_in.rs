@@ -75,7 +75,7 @@ fn asked(issuer: Named, page: &str, with_code: Option<&str>, code: &str, minutes
         None => format!("Open {page} and enter the code {code}."),
     };
     format!(
-        "Please sign in to {title}, to add your {title} account to Diverge-Network-Tool.\n\n{link}\n\nThe code is good for {minutes} minutes. Signing in adds the {title} account you sign in with to this tool, which keeps its sign-in. There is nothing to answer here: this request is withdrawn once the sign-in has gone through.",
+        "Please sign in to {title}, to add your {title} account to Identity-Diverge-Network.\n\n{link}\n\nThe code is good for {minutes} minutes. Signing in adds the {title} account you sign in with to this tool, which keeps its sign-in. There is nothing to answer here: this request is withdrawn once the sign-in has gone through.",
         title = issuer.title()
     )
 }

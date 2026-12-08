@@ -1,8 +1,10 @@
-//! Diverge-Network-Tool, as a tool container: identity credentials,
-//! and the Diverge registry and identity APIs, for agents.
+//! Identity-Diverge-Network, as a tool container: accounts at
+//! `identity.diverge.network`, and the identities they own, for
+//! agents.
 //!
-//! What it does now is keep accounts: GitHub and Google accounts,
-//! each signed in by a person the tool asks, listed and forgotten.
+//! It keeps accounts: GitHub and Google accounts, each signed in by
+//! a person the tool asks. With one, it sets the account's username
+//! and signs its identities in on the daemon's host.
 //!
 //! The program is an HTTP server on the container's loopback, at the
 //! port [`diverge_sdk::container_proxy::inside::port()`] names, and
@@ -42,7 +44,7 @@ use crate::state::State;
 
 /// The image's name, as its MCP server states it. The same as `name`
 /// in `.diverge/DIVERGE.md`.
-const NAME: &str = "diverge-network-tool";
+const NAME: &str = "identity-diverge-network";
 
 /// The program: the server, or, on `--schema`, the schema.
 fn main() {

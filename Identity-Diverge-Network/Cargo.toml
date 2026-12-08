@@ -1,0 +1,37 @@
+[package]
+name = "identity-diverge-network"
+publish = false
+version = "0.1.0"
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "identity-diverge-network"
+path = "src/main.rs"
+
+[dependencies]
+# The container's contract with the proxy beside it (registration, the
+# daemon, Postgres), and the accounts at identity.diverge.network.
+diverge-sdk = { workspace = true }
+# The program's door: `/register`, and the MCP server at `/mcp`.
+axum = { workspace = true }
+rmcp = { workspace = true }
+# Each tool's parameters state their own JSON Schema; `--schema`
+# states the arguments'.
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# The tool's own database, through the proxy's loopback pgwire: no
+# TLS, since the proxy is beside the program.
+sqlx = { workspace = true }
+# HTTP out: an account's issuer, GitHub or Google, for its sign-in and
+# its renewals, and identity.diverge.network. The SDK's own version and
+# features, since its functions take this client.
+reqwest = { workspace = true }
+# The answers to a request the tool puts, read as they come.
+futures-util = { workspace = true }
+# `sync`: the pool, made once. `time` and `macros`: a sign-in is waited
+# for beside its timeout.
+tokio = { workspace = true, features = ["sync", "time", "macros"] }

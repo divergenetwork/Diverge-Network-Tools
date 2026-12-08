@@ -1,8 +1,8 @@
 ---
 {
   "type": "tool",
-  "name": "diverge-network-tool",
-  "description": "Identity credentials, and the Diverge registry and identity APIs, for agents.",
+  "name": "identity-diverge-network",
+  "description": "Accounts at identity.diverge.network, and the identities they own, for agents.",
   "schema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "Arguments",
@@ -16,10 +16,10 @@
   "scope": "instance"
 }
 ---
-# Diverge-Network-Tool
+# Identity-Diverge-Network
 
-A tool that manages identity credentials, and lets agents use the
-Diverge registry and identity APIs.
+A tool that manages identity credentials, and lets agents use
+`identity.diverge.network`.
 
 It keeps **accounts**: GitHub and Google accounts, each signed in by a
 person the tool asks. An account is what proves its owner to
