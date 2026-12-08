@@ -20,6 +20,7 @@ use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::page::{self, Asked};
 use crate::state::Shared;
 use crate::{identity, store};
 
@@ -30,6 +31,17 @@ pub struct List {
     /// The account whose identities are listed, as `list_accounts`
     /// names it: `<issuer>.<id>`, as `github.12345` is.
     pub account: String,
+    /// List only the identities after this one, by `name`. The last
+    /// `name` of one answer, to have the next page.
+    #[serde(default)]
+    pub after: Option<String>,
+    /// List only the identities before this one, by `name`. Alone, it
+    /// asks for the page that ends just before it.
+    #[serde(default)]
+    pub before: Option<String>,
+    /// How many to answer at most. Absent, 50.
+    #[serde(default)]
+    pub count: Option<u64>,
 }
 
 /// `list_refresh_tokens`' parameters.
@@ -41,6 +53,17 @@ pub struct Tokens {
     /// The identity's name, as `list_identities` gives it: the second
     /// part of its subject.
     pub name: String,
+    /// List only the refresh tokens after this one in the list, by
+    /// `id`. The last `id` of one answer, to have the next page.
+    #[serde(default)]
+    pub after: Option<String>,
+    /// List only the refresh tokens before this one in the list, by
+    /// `id`. Alone, it asks for the page that ends just before it.
+    #[serde(default)]
+    pub before: Option<String>,
+    /// How many to answer at most. Absent, 50.
+    #[serde(default)]
+    pub count: Option<u64>,
 }
 
 /// `delete_refresh_token`'s parameters.
@@ -118,7 +141,8 @@ fn entry(subject: &Subject, on_daemon: &[String]) -> Value {
     json!({ "subject": subject.subject, "name": subject.name, "refresh_tokens": subject.refresh_tokens, "on_daemon": on_daemon.contains(&subject.subject) })
 }
 
-/// `list_identities`: the account's identities, by name.
+/// `list_identities`: a page of the account's identities, sorted by
+/// name, as `identities`, with `more_before` and `more_after`.
 ///
 /// The rules:
 ///
@@ -144,11 +168,16 @@ pub async fn list(state: &Shared, parameters: List) -> Result<Value, String> {
     }
     let mut subjects = serde_json::from_slice::<Subjects>(&answered.body).map_err(|error| format!("identity.diverge.network answered subjects that do not read: {error}"))?.subjects;
     subjects.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(json!({ "identities": subjects.iter().map(|subject| entry(subject, &on_daemon)).collect::<Vec<_>>() }))
+    let asked = Asked { after: parameters.after.as_deref(), before: parameters.before.as_deref(), count: parameters.count };
+    let (subjects, more_before, more_after) = page::cut(subjects, asked, |sorted, cursor| page::by_key(sorted, cursor, |subject| &subject.name))?;
+    Ok(page::answered("identities", subjects.iter().map(|subject| entry(subject, &on_daemon)).collect(), more_before, more_after))
 }
 
-/// `list_refresh_tokens`: where one identity is signed in, as
-/// `refresh_tokens`. Each is one sign-in: its `id`, which
+/// `list_refresh_tokens`: a page of where one identity is signed in,
+/// as `refresh_tokens`, the newest sign-in first, with `more_before`
+/// and `more_after`. Two made in one second are by `id`. A page is
+/// asked for by a refresh token's `id`, which must be one of the
+/// identity's. Each is one sign-in: its `id`, which
 /// `delete_refresh_token` takes; `created`, when; `ip` and
 /// `user_agent`, from where and by what it was begun; `last_used` and
 /// `last_ip`, where it was last spent, absent where it never was.
@@ -166,8 +195,11 @@ pub async fn tokens(state: &Shared, parameters: Tokens) -> Result<Value, String>
     struct RefreshTokens {
         refresh_tokens: Vec<RefreshToken>,
     }
-    let refresh_tokens = serde_json::from_slice::<RefreshTokens>(&answered.body).map_err(|error| format!("identity.diverge.network answered refresh tokens that do not read: {error}"))?.refresh_tokens;
-    Ok(json!({ "refresh_tokens": refresh_tokens }))
+    let mut refresh_tokens = serde_json::from_slice::<RefreshTokens>(&answered.body).map_err(|error| format!("identity.diverge.network answered refresh tokens that do not read: {error}"))?.refresh_tokens;
+    refresh_tokens.sort_by(|a, b| b.created.cmp(&a.created).then_with(|| a.id.cmp(&b.id)));
+    let asked = Asked { after: parameters.after.as_deref(), before: parameters.before.as_deref(), count: parameters.count };
+    let (refresh_tokens, more_before, more_after) = page::cut(refresh_tokens, asked, |sorted, cursor| page::by_id(sorted, cursor, |token| &token.id, "identity"))?;
+    Ok(page::answered("refresh_tokens", refresh_tokens.iter().map(|token| json!(token)).collect(), more_before, more_after))
 }
 
 /// `delete_refresh_token`: one sign-in of an identity, ended.

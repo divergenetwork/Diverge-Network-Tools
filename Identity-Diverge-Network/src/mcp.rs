@@ -15,12 +15,25 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::state::Shared;
+use crate::page::{self, Asked};
 use crate::{NAME, identities, identity, sign_in, store};
 
-/// The parameters of a tool that takes none.
-#[derive(Debug, Deserialize, JsonSchema)]
+/// `list_accounts`' parameters.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Nothing {}
+pub struct Accounts {
+    /// List only the accounts after this one, by `account`. The last
+    /// `account` of one answer, to have the next page.
+    #[serde(default)]
+    pub after: Option<String>,
+    /// List only the accounts before this one, by `account`. Alone, it
+    /// asks for the page that ends just before it.
+    #[serde(default)]
+    pub before: Option<String>,
+    /// How many to answer at most. Absent, 50.
+    #[serde(default)]
+    pub count: Option<u64>,
+}
 
 /// `remove_account`'s parameters.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -50,10 +63,11 @@ pub const NAMES: [&str; 8] = ["list_accounts", "add_account", "remove_account", 
 /// Every tool, as `tools/list` states them.
 pub fn all() -> Vec<Tool> {
     vec![
-        tool::<Nothing>(
+        tool::<Accounts>(
             "list_accounts",
-            "The GitHub and Google accounts this tool keeps, as `accounts`: each with `account`, which names it, written `<issuer>.<id>`; `issuer`; `id`; \
+            "The GitHub and Google accounts this tool keeps, as `accounts`, sorted by `account`: each with `account`, which names it, written `<issuer>.<id>`; `issuer`; `id`; \
              `username`, its username at identity.diverge.network, which is null where it has set none; and `added`, when it was signed in here. No token is ever answered. \
+             `count` is how many to answer at most, 50 where absent. `more_after` says there are more: ask again with `after` the last `account` answered. `before` asks for the page that ends just before one. \
              Every tool of this image on the daemon keeps the same accounts.",
         ),
         tool::<sign_in::Add>(
@@ -79,8 +93,9 @@ pub fn all() -> Vec<Tool> {
         ),
         tool::<identities::List>(
             "list_identities",
-            "The identities an account owns at identity.diverge.network, as `identities`, by name: each with `subject`, which is `<username>.<name>`; `name`; `refresh_tokens`, in how many places it is signed in; and `on_daemon`, whether the daemon's host is one of them. \
+            "The identities an account owns at identity.diverge.network, as `identities`, sorted by `name`: each with `subject`, which is `<username>.<name>`; `name`; `refresh_tokens`, in how many places it is signed in; and `on_daemon`, whether the daemon's host is one of them. \
              `account` is the account, as `list_accounts` names it. Only an identity signed in somewhere is listed: one with no sign-in left is gone until it is signed in again. \
+             `count` is how many to answer at most, 50 where absent. `more_after` says there are more: ask again with `after` the last `name` answered. `before` asks for the page that ends just before one. \
              An account with no username owns none.",
         ),
         tool::<identity::Add>(
@@ -92,8 +107,9 @@ pub fn all() -> Vec<Tool> {
         ),
         tool::<identities::Tokens>(
             "list_refresh_tokens",
-            "Where one identity is signed in, as `refresh_tokens`: one for each sign-in, with its `id`; `created`, when; `ip` and `user_agent`, from where and by what it was begun; and `last_used` and `last_ip`, where it was last spent. \
-             `account` is the account, as `list_accounts` names it, and `name` the identity's name, as `list_identities` gives it. Times are seconds since 1970. The token itself is never answered.",
+            "Where one identity is signed in, as `refresh_tokens`, the newest first: one for each sign-in, with its `id`; `created`, when; `ip` and `user_agent`, from where and by what it was begun; and `last_used` and `last_ip`, where it was last spent. \
+             `account` is the account, as `list_accounts` names it, and `name` the identity's name, as `list_identities` gives it. Times are seconds since 1970. The token itself is never answered. \
+             `count` is how many to answer at most, 50 where absent. `more_after` says there are more: ask again with `after` the last `id` answered. `before` asks for the page that ends just before one.",
         ),
         tool::<identities::Delete>(
             "delete_refresh_token",
@@ -110,8 +126,10 @@ async fn call(state: &Shared, name: &str, arguments: JsonObject) -> CallToolResu
     let outcome = async {
         Ok(match name {
             "list_accounts" => {
-                parameters::<Nothing>(arguments)?;
-                json!({ "accounts": state.store.list(&state.client, &state.http).await? })
+                let asked: Accounts = parameters(arguments)?;
+                let asked = Asked { after: asked.after.as_deref(), before: asked.before.as_deref(), count: asked.count };
+                let (accounts, more_before, more_after) = state.store.list(&state.client, &state.http, asked).await?;
+                page::answered("accounts", accounts.iter().map(|account| json!(account)).collect(), more_before, more_after)
             }
             "add_account" => sign_in::add(state, parameters(arguments)?).await?,
             "remove_account" => {

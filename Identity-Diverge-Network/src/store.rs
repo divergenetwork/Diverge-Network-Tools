@@ -24,6 +24,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use diverge_sdk::container_proxy::inside::{Client, Scope};
 use diverge_sdk::identity_diverge_network::{self, Error, Issuer, SERVICE, Tokens, Which};
+
+use crate::page::{self, Asked};
 use serde::Serialize;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgPool, Row as _};
@@ -116,11 +118,15 @@ impl Store {
             .map_err(failed)
     }
 
-    /// Every account kept, each with its username. One whose username
-    /// is not kept yet is asked for it: rule 2. That one could not be
-    /// asked is no failure of the list.
-    pub async fn list(&self, client: &Client, http: &reqwest::Client) -> Result<Vec<Account>, String> {
+    /// The page of the accounts kept that is `asked` for, sorted by
+    /// `account`, each with its username, and whether there are
+    /// accounts before the page and after it. One of the page whose
+    /// username is not kept yet is asked for it: rule 2. That one
+    /// could not be asked is no failure of the list.
+    pub async fn list(&self, client: &Client, http: &reqwest::Client, asked: Asked<'_>) -> Result<(Vec<Account>, bool, bool), String> {
         let mut accounts = self.rows(client).await?;
+        accounts.sort_by(|a, b| a.account.cmp(&b.account));
+        let (mut accounts, more_before, more_after) = page::cut(accounts, asked, |sorted, cursor| page::by_key(sorted, cursor, |account| &account.account))?;
         for account in &mut accounts {
             if account.username.is_none()
                 && let Ok(issuer) = identity_diverge_network::issuer(&account.issuer)
@@ -128,7 +134,7 @@ impl Store {
                 account.username = self.learn(client, http, issuer, &account.id).await.ok().flatten();
             }
         }
-        Ok(accounts)
+        Ok((accounts, more_before, more_after))
     }
 
     /// Keep the account `id` at `issuer`, with `tokens`: a new row, or,

@@ -45,14 +45,30 @@ in through it.
 | `list_refresh_tokens` | where one identity is signed in |
 | `delete_refresh_token` | ends one sign-in of an identity |
 
+### A list is a page
+
+Every lister here answers a sorted list, a page at a time, and takes
+the same three members, each optional:
+
+- **`count`:** how many to answer at most. Absent, 50.
+- **`after`:** only what is after this item. The last item of one
+  answer, to have the next page.
+- **`before`:** only what is before this item. Alone, it asks for the
+  page that ends just before it.
+
+Each answers, beside its items, `more_before` and `more_after`:
+whether there is more before the page and after it. What names an item
+for `after` and `before` is said with each lister.
+
 ### `list_accounts`
 
-It takes nothing, and answers `accounts`:
+It answers `accounts`, sorted by `account`, which is also what `after`
+and `before` name:
 
 ```json
 { "accounts": [
   { "account": "github.12345", "issuer": "github", "id": "12345", "username": "ronald", "added": 1796240000 }
-] }
+], "more_before": false, "more_after": false }
 ```
 
 - **`account`** names the account, written `<issuer>.<id>`.
@@ -145,13 +161,14 @@ The identities an account owns at `identity.diverge.network`.
 { "account": "github.12345" }
 ```
 
-It answers `identities`, by name:
+It answers `identities`, sorted by `name`, which is also what `after`
+and `before` name:
 
 ```json
 { "identities": [
   { "subject": "ronald.daemon", "name": "daemon", "refresh_tokens": 2, "on_daemon": true },
   { "subject": "ronald.laptop", "name": "laptop", "refresh_tokens": 1, "on_daemon": false }
-] }
+], "more_before": false, "more_after": false }
 ```
 
 - **`subject`** is the whole identity, `<username>.<name>`, and
@@ -197,13 +214,14 @@ Where one identity is signed in. Each sign-in is one refresh token.
 { "account": "github.12345", "name": "daemon" }
 ```
 
-It answers `refresh_tokens`:
+It answers `refresh_tokens`, the newest sign-in first. `after` and
+`before` name one by its `id`, which must be one of the identity's:
 
 ```json
 { "refresh_tokens": [
   { "id": "5f0c…", "created": 1796240000, "ip": "203.0.113.7", "user_agent": "diverge-daemon/1.0.3",
     "last_used": 1796243600, "last_ip": "203.0.113.7" }
-] }
+], "more_before": false, "more_after": false }
 ```
 
 - **`id`** is what `delete_refresh_token` takes.

@@ -29,6 +29,7 @@ mod arguments;
 mod identities;
 mod identity;
 mod mcp;
+mod page;
 mod register;
 mod sign_in;
 mod state;
