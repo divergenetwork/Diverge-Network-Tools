@@ -1,4 +1,4 @@
-//! The accounts, in the image's database.
+//! The accounts, in the template's database.
 //!
 //! An account is one user of one issuer, GitHub or Google, written
 //! `<issuer>.<id>`. What the tool keeps of one is what its issuer
@@ -6,12 +6,17 @@
 //! which are the account.
 //!
 //! The proxy beside the program serves it Postgres in three scopes.
-//! The accounts are in `Image`: every tool of this image on the daemon
-//! keeps, and reaches, the same accounts.
+//! The accounts are in `Template`: every tool of this tool's template
+//! keeps, and reaches, the same accounts, and a tool of another
+//! template none of them. A template's id is made from its arguments,
+//! and the one argument is the namespace, so **the accounts are the
+//! namespace's**: two tools made with one namespace share them, and
+//! two made with different ones share none. Nothing here names the
+//! namespace: the database is already its own.
 //!
 //! # Many callers at once
 //!
-//! Every tool of the image, in every container of it, reads and
+//! Every tool of the template, in every container of it, reads and
 //! renews the same rows, and one container serves many calls at once.
 //! What keeps that right, and fast:
 //!
@@ -221,7 +226,7 @@ impl Store {
     async fn pool(&self, client: &Client) -> Result<&PgPool, String> {
         self.pool
             .get_or_try_init(|| async {
-                let pool = PgPoolOptions::new().max_connections(CONNECTIONS).connect(&client.postgres_url(Scope::Image)).await?;
+                let pool = PgPoolOptions::new().max_connections(CONNECTIONS).connect(&client.postgres_url(Scope::Template)).await?;
                 let mut attempt = 1;
                 loop {
                     let ensured = async {

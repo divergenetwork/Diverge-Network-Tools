@@ -68,7 +68,7 @@ pub fn all() -> Vec<Tool> {
             "The GitHub and Google accounts this tool keeps, as `accounts`, sorted by `account`: each with `account`, which names it, written `<issuer>.<id>`; `issuer`; `id`; \
              `username`, its username at identity.diverge.network, which is null where it has set none; and `added`, when it was signed in here. No token is ever answered. \
              `count` is how many to answer at most, 50 where absent. `more_after` says there are more: ask again with `after` the last `account` answered. `before` asks for the page that ends just before one. \
-             Every tool of this image on the daemon keeps the same accounts.",
+             They are the accounts of this tool's namespace: a tool made with the same namespace keeps the same ones, and one made with another keeps none of them.",
         ),
         tool::<sign_in::Add>(
             "add_account",

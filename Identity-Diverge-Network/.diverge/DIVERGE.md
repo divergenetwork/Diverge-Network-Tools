@@ -6,9 +6,21 @@
   "schema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "Arguments",
-    "description": "The arguments a tool of this image is made with.\n\nNone. `{}` is the one value. The accounts the tool keeps are signed\nin through it, and are no argument.",
+    "description": "The arguments a tool of this image is made with.\n\nOne: the `namespace` whose accounts the tool keeps. The accounts\nthemselves are signed in through the tool, and are no argument.",
     "type": "object",
-    "additionalProperties": false
+    "properties": {
+      "namespace": {
+        "description": "The namespace whose accounts this tool keeps: 1 to 64 letters,\ndigits, `-`, `_` and `.`. A template's id is made from its\narguments, so a tool made with one namespace is another tool\nthan one made with another, and the two share no account: each\nlists, signs in, and answers the tokens of its own. Another\ntool that uses this one's accounts is made with the same\nnamespace, and so reaches this one and no other.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[A-Za-z0-9._-]+$"
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "namespace"
+    ]
   },
   "memory": 134217728,
   "disk": 268435456,
@@ -30,8 +42,26 @@ signed in on the daemon's host.
 
 ## Arguments
 
-None: `{}`. It takes no credential. The accounts it keeps are signed
-in through it.
+```json
+{ "namespace": "my-team" }
+```
+
+- **`namespace`:** whose accounts this tool keeps. Required: 1 to 64
+  letters, digits, `-`, `_` and `.`.
+
+**A namespace's accounts are its own.** A template's id is made from
+its arguments, so a tool made with one namespace is another tool than
+one made with another, and each keeps its accounts in its own
+template's database. A tool lists, signs in, removes and answers the
+tokens of its own namespace's accounts, and has no way to another's.
+
+A tool that uses this one's accounts, as
+[Registry-Diverge-Network](https://diverge.network/registry/diverge/registry-diverge-network)
+does, is made with the same namespace, and so reaches this tool and no
+other.
+
+It takes no credential. The accounts it keeps are signed in through
+it.
 
 ## Tools
 
@@ -302,10 +332,17 @@ It is `lazy`, and its scope is `template`: declared as a dependency,
 there is one of it for every agent that declares it, from any agent
 template.
 
-The accounts, in the **image's** database: every tool of this image on
-the daemon keeps, and reaches, the same accounts. Each is kept with
-the tokens its issuer answered, which are the account. Whoever may
-call this tool may use every account it keeps.
+The accounts, in its **template's** database, and nowhere else: every
+tool made from this tool's template keeps, and reaches, the same
+accounts, and a tool of another template none of them. The namespace
+is the template's one argument, so the accounts are the namespace's.
+Each is kept with the tokens its issuer answered, which are the
+account. Whoever may call this tool may use every account of its
+namespace.
+
+A template's id is made from its image too. **A new release of this
+image is a new template, with no account**: the accounts are signed in
+again after one.
 
 **Tokens are kept good.** One that has expired is renewed at its
 issuer before it is used, and the renewed one kept. Google's expire in

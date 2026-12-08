@@ -13,7 +13,8 @@ let agents use the Diverge network's own services.
 It keeps accounts. A GitHub or a Google account is signed in by a
 person: the tool puts a request, which gives the page to open and the
 code to enter, to whoever its caller names, waits for the sign-in, and
-withdraws the request. The accounts are kept in the image's database.
+withdraws the request. The accounts are kept in the template's database, so they are the
+namespace's the tool was made with.
 
 With an account, it sets the account's username, and adds identities
 to the daemon: a subject of `identity.diverge.network`, signed in on
