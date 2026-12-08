@@ -10,7 +10,7 @@
     "type": "object",
     "additionalProperties": false
   },
-  "memory": 268435456,
+  "memory": 134217728,
   "disk": 268435456,
   "mode": "lazy",
   "scope": "template",
@@ -319,7 +319,7 @@ the rest use what it wrote.
 
 ## What it needs
 
-256 MiB of memory and 256 MiB of disk, and the network: it reaches
+128 MiB of memory and 256 MiB of disk, and the network: it reaches
 GitHub, Google and `identity.diverge.network`.
 
 Of the daemon, two things:
