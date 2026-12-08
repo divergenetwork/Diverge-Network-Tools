@@ -25,7 +25,7 @@ static REGISTERED: OnceLock<Request> = OnceLock::new();
 ///
 /// Everything else it does is asked of the registry itself.
 fn permissions() -> Vec<Grant> {
-    let identity = dependency_tools::Key { template: crate::auth::IDENTITY.to_string(), owner: dependency_tools::Owner::Template };
+    let identity = dependency_tools::Key { template: crate::auth::identity_id().to_string(), owner: dependency_tools::Owner::Template };
     vec![
         Grant::DependencyTools(dependency_tools::Permission::Over { actions: vec![dependency_tools::Over::Api], within: dependency_tools::Within::Tools(vec![identity]) }),
         Grant::Images(images::Permission::Over { actions: vec![images::Action::Publish], within: Reach::Any }),

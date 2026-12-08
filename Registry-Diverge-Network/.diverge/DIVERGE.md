@@ -10,7 +10,7 @@
     "type": "object",
     "additionalProperties": false
   },
-  "memory": 268435456,
+  "memory": 134217728,
   "disk": 268435456,
   "mode": "lazy",
   "scope": "template"
@@ -43,15 +43,37 @@ names it, as `github.12345` is.
   whose username the namespace is. One may be named all the same.
 - **A star** always names its account.
 
-**Not working yet: everything that needs a credential.** This build
-does not know the identity tool it would ask: where that goes is a
-placeholder. So a read as nobody works, and every call that names an
-`account`, or changes anything, is refused, saying so.
+### The identity tool it asks
 
-For it to work, three things are true: the identity tool is deployed
-as a dependency tool on the daemon, which an agent declaring it does;
-the account is one it keeps; and the daemon lets this tool use its
-API.
+It asks one identity tool, and only that one: Identity-Diverge-Network
+0.1.0, deployed as a dependency tool. An agent that is to use an
+account here declares the identity tool among its dependencies,
+**exactly so**:
+
+```json
+{
+  "image": {
+    "digest": "sha256:b386793423693c93c2b5fac8ade5bc4daa6106981402c9e9ebf9d99824f1f33a",
+    "references": [{ "registry": "registry.diverge.network", "name": "diverge/identity-diverge-network" }]
+  },
+  "extra_memory": 0,
+  "extra_disk": 0,
+  "arguments": {}
+}
+```
+
+The daemon names a dependency tool by the hash of its template, and
+this tool asks for that one hash, `1d3fd0a81d4ad11e3c076eaee7f7d518e1fbfe9d08a8f118114791b69ce291b9`.
+A template that differs in anything but its `references`, in an extra
+byte of memory, or in a mount, is another tool to the daemon, and this
+tool does not find it.
+
+For a credential to be had, three things are true: some agent on the
+daemon declares the identity tool so; the account is one the identity
+tool keeps; and the daemon lets this tool use the identity tool's API,
+which is the one grant it asks for beside publishing.
+
+A read as nobody needs none of that.
 
 ## Arguments
 
@@ -124,7 +146,7 @@ template. It keeps nothing of any one agent's.
 
 ## What it needs
 
-256 MiB of memory and 256 MiB of disk, and the network: it reaches
+128 MiB of memory and 256 MiB of disk, and the network: it reaches
 `registry.diverge.network`.
 
 Of the daemon, two things:

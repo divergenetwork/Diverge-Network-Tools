@@ -16,7 +16,10 @@
 //!    told apart by one.
 //! 2. **The identity tool is a dependency tool, shared**: one for
 //!    every agent that declares it. It is named by its dependency
-//!    template's id, [`IDENTITY`].
+//!    template's id, which is the hash of [`identity`], the template
+//!    itself. So an agent declares exactly that template, or this
+//!    tool finds no identity tool: the same image, nothing beyond
+//!    what the image needs, and no arguments.
 //! 3. **A credential is kept for a minute at most**, and never past
 //!    the token's own expiry. An account the identity tool has since
 //!    forgotten stops working here within that minute; a token it
@@ -25,31 +28,64 @@
 //!    written anywhere.
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use diverge_sdk::daemon::endpoints::dependency_tools::api::client::execute::execute;
 use diverge_sdk::daemon::endpoints::dependency_tools::api::client::request::Frame as Request;
 use diverge_sdk::daemon::endpoints::dependency_tools::api::server::response::Frame as Answer;
 use diverge_sdk::daemon::reference::{Dependency, Owner};
+use diverge_sdk::shared::canonical;
 use diverge_sdk::shared::containers::api::request::Head;
+use diverge_sdk::shared::containers::dependencies::Template;
+use diverge_sdk::shared::containers::request::{Image, Reference};
 use futures_util::StreamExt as _;
 use serde::Deserialize;
+use sha2::{Digest as _, Sha256};
 use tokio::sync::Mutex;
 
 use crate::state::Shared;
 
-/// The identity tool, as the daemon names it: the id of its
-/// dependency template, the lowercase hexadecimal SHA-256 of the
-/// template's canonical bytes.
-///
-/// **A placeholder.** The id is not known until the identity tool's
-/// image is released and the template that names it is settled.
-/// Until it is put here, nothing that needs a credential works, and
-/// [`of`] says so.
-pub const IDENTITY: &str = PLACEHOLDER;
+/// The identity tool's image: Identity-Diverge-Network 0.1.0, by its
+/// digest. A release of the identity tool this tool is to ask is a
+/// new digest here, and a release of this tool.
+pub const IDENTITY_DIGEST: &str = "sha256:b386793423693c93c2b5fac8ade5bc4daa6106981402c9e9ebf9d99824f1f33a";
 
-/// What [`IDENTITY`] is while it is not known.
-const PLACEHOLDER: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+/// Where the identity tool's image is fetched from. It is no part of
+/// the template's id: a reference says where the bytes are, not what
+/// the tool is.
+pub const IDENTITY_REPOSITORY: &str = "diverge/identity-diverge-network";
+
+/// The identity tool, as an agent declares it: its dependency
+/// template. The image, nothing beyond what the image says it needs,
+/// and no arguments, which is what the identity tool takes.
+pub fn identity() -> Template {
+    Template {
+        image: Image { digest: IDENTITY_DIGEST.to_string(), references: vec![Reference { registry: crate::registry::HOST.to_string(), name: IDENTITY_REPOSITORY.to_string() }] },
+        extra_memory: 0,
+        extra_disk: 0,
+        arguments: serde_json::json!({}),
+        provider: None,
+        fuse_file_mounts: Vec::new(),
+        fuse_directory_mounts: Vec::new(),
+        agent_fuse_file_mounts: Vec::new(),
+        agent_fuse_directory_mounts: Vec::new(),
+        expose: Vec::new(),
+    }
+}
+
+/// The identity tool, as the daemon names it: the id of [`identity`],
+/// which is the lowercase hexadecimal SHA-256 of the template's
+/// canonical bytes, its image's references left out. Computed as the
+/// daemon computes it, once.
+pub fn identity_id() -> &'static str {
+    static ID: LazyLock<String> = LazyLock::new(|| {
+        // A template of strings and numbers always serializes.
+        let bytes = canonical::bytes(&identity().hashed()).unwrap_or_default();
+        Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+    });
+    &ID
+}
 
 /// How long a credential is kept, at most, in seconds: rule 3.
 const KEPT: i64 = 60;
@@ -127,11 +163,8 @@ pub async fn of(state: &Shared, account: &str) -> Result<Credential, String> {
 /// The credential of `account`, asked of the identity tool: one
 /// request to its API, through the daemon.
 async fn asked(state: &Shared, account: &str, path: String) -> Result<Credential, String> {
-    if IDENTITY == PLACEHOLDER {
-        return Err(format!("the credential of the account {account} cannot be had yet: this build of the tool does not know the identity tool it would ask. What reads the public registry works with no account."));
-    }
     // Rule 2.
-    let request = &Request { dependency: Dependency { template: IDENTITY.to_string(), owner: Owner::Template }, head: Head { method: "GET".to_string(), path, headers: Vec::new() }, relay: None };
+    let request = &Request { dependency: Dependency { template: identity_id().to_string(), owner: Owner::Template }, head: Head { method: "GET".to_string(), path, headers: Vec::new() }, relay: None };
     let (mut answers, api) = state.daemon.open(&state.client, "the identity tool", |handle| async move { execute(&handle, request).await }).await?;
     // The request has no body.
     api.end().await.map_err(|error| format!("the identity tool could not be asked: {error}"))?;
@@ -140,7 +173,7 @@ async fn asked(state: &Shared, account: &str, path: String) -> Result<Credential
         match answer.map_err(|error| format!("the identity tool's answer did not arrive: {error}"))? {
             Answer::Head(head) => status = Some(head.status),
             Answer::Body(bytes) => body.extend_from_slice(&bytes),
-            Answer::NotFound => return Err("the daemon has no identity tool to ask: an agent declares it as a dependency, and none has".to_string()),
+            Answer::NotFound => return Err(format!("the daemon has no identity tool to ask for the credential of the account {account}: an agent declares it as a dependency, exactly as this tool's document says, and none has")),
             Answer::Forbidden => return Err("the daemon does not let this tool use the identity tool's API".to_string()),
             Answer::NoApi => return Err("the tool the daemon has under the identity tool's template serves no API".to_string()),
             Answer::Error(error) => return Err(format!("the identity tool could not be asked: {}", error.0)),
@@ -178,6 +211,22 @@ mod tests {
         assert_eq!(until(&credential(Some(1040)), 1000), 1040 - EARLY);
         // One with no life left is kept for none.
         assert!(until(&credential(Some(1010)), 1000) <= 1000);
+    }
+
+    #[test]
+    fn the_identity_tool_is_named_as_the_daemon_names_it() {
+        // The template, as it is hashed: no reference, and no member that is absent.
+        let hashed = String::from_utf8(canonical::bytes(&identity().hashed()).expect("the template serializes")).expect("JSON is text");
+        assert_eq!(hashed, format!(r#"{{"arguments":{{}},"extra_disk":0,"extra_memory":0,"image":{{"digest":"{IDENTITY_DIGEST}"}}}}"#));
+        // Its id: sixty-four lowercase hexadecimal characters, the same every time.
+        let id = identity_id();
+        assert!(id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)), "{id}");
+        // And it is this one. A change to the template is a change to
+        // this line, made knowingly: an agent's declaration must
+        // change with it.
+        assert_eq!(id, "1d3fd0a81d4ad11e3c076eaee7f7d518e1fbfe9d08a8f118114791b69ce291b9");
+        // The reference is where the image is fetched, and changes no id.
+        assert_eq!(identity().image.references.len(), 1);
     }
 
     #[test]

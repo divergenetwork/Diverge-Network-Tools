@@ -50,10 +50,10 @@ images removed, publishers named, the version of Diverge an image is
 built for stated, and stars. Every tool takes an `account` to act as.
 
 It keeps no account itself: it asks the identity tool for an
-account's token, through the daemon. That is written, and does not
-work yet: the identity tool it asks is a placeholder in this build. So
-a read as nobody works, and whatever needs a credential is refused,
-saying so.
+account's token, through the daemon. The identity tool it asks is
+Identity-Diverge-Network 0.1.0, by its digest, deployed as a
+dependency tool: an agent declares it exactly as the registry tool's
+document says, or the registry tool does not find it.
 
 How to use it is
 [`Registry-Diverge-Network/.diverge/DIVERGE.md`](Registry-Diverge-Network/.diverge/DIVERGE.md).
@@ -66,9 +66,9 @@ Its version is the `version` in the image's own `Cargo.toml`, and it
 is published under `registry.diverge.network/diverge/`, tagged with
 that version and `latest`.
 
-Neither image's registry repository is made yet, and neither is its
-trusted publisher. A release fails in its first job, saying so, until
-both are there.
+A release of the identity tool is a new digest, which the registry
+tool names in `Registry-Diverge-Network/src/auth.rs`: put it there, and
+release the registry tool after it.
 
 ## License
 

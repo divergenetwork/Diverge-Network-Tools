@@ -25,6 +25,8 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 # HTTP out: registry.diverge.network.
 reqwest = { workspace = true }
+# The id of the identity tool's template, as the daemon computes it.
+sha2 = { workspace = true }
 # The answers to a publish the tool asks of the daemon, read as they
 # come.
 futures-util = { workspace = true }
