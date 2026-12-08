@@ -53,12 +53,12 @@ pub struct Tokens {
     /// The identity's name, as `list_identities` gives it: the second
     /// part of its subject.
     pub name: String,
-    /// List only the refresh tokens after this one in the list, by
-    /// `id`. The last `id` of one answer, to have the next page.
+    /// List only the refresh tokens after this one, by `id`. The last
+    /// `id` of one answer, to have the next page.
     #[serde(default)]
     pub after: Option<String>,
-    /// List only the refresh tokens before this one in the list, by
-    /// `id`. Alone, it asks for the page that ends just before it.
+    /// List only the refresh tokens before this one, by `id`. Alone,
+    /// it asks for the page that ends just before it.
     #[serde(default)]
     pub before: Option<String>,
     /// How many to answer at most. Absent, 50.
@@ -174,10 +174,10 @@ pub async fn list(state: &Shared, parameters: List) -> Result<Value, String> {
 }
 
 /// `list_refresh_tokens`: a page of where one identity is signed in,
-/// as `refresh_tokens`, the newest sign-in first, with `more_before`
-/// and `more_after`. Two made in one second are by `id`. A page is
-/// asked for by a refresh token's `id`, which must be one of the
-/// identity's. Each is one sign-in: its `id`, which
+/// as `refresh_tokens`, sorted by `id`, with `more_before` and
+/// `more_after`. An id never changes, so the order holds from one
+/// page to the next, whatever is signed in meanwhile. Each is one
+/// sign-in: its `id`, which
 /// `delete_refresh_token` takes; `created`, when; `ip` and
 /// `user_agent`, from where and by what it was begun; `last_used` and
 /// `last_ip`, where it was last spent, absent where it never was.
@@ -196,9 +196,9 @@ pub async fn tokens(state: &Shared, parameters: Tokens) -> Result<Value, String>
         refresh_tokens: Vec<RefreshToken>,
     }
     let mut refresh_tokens = serde_json::from_slice::<RefreshTokens>(&answered.body).map_err(|error| format!("identity.diverge.network answered refresh tokens that do not read: {error}"))?.refresh_tokens;
-    refresh_tokens.sort_by(|a, b| b.created.cmp(&a.created).then_with(|| a.id.cmp(&b.id)));
+    refresh_tokens.sort_by(|a, b| a.id.cmp(&b.id));
     let asked = Asked { after: parameters.after.as_deref(), before: parameters.before.as_deref(), count: parameters.count };
-    let (refresh_tokens, more_before, more_after) = page::cut(refresh_tokens, asked, |sorted, cursor| page::by_id(sorted, cursor, |token| &token.id, "identity"))?;
+    let (refresh_tokens, more_before, more_after) = page::cut(refresh_tokens, asked, |sorted, cursor| page::by_key(sorted, cursor, |token| &token.id))?;
     Ok(page::answered("refresh_tokens", refresh_tokens.iter().map(|token| json!(token)).collect(), more_before, more_after))
 }
 

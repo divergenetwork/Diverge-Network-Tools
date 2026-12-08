@@ -107,7 +107,7 @@ pub fn all() -> Vec<Tool> {
         ),
         tool::<identities::Tokens>(
             "list_refresh_tokens",
-            "Where one identity is signed in, as `refresh_tokens`, the newest first: one for each sign-in, with its `id`; `created`, when; `ip` and `user_agent`, from where and by what it was begun; and `last_used` and `last_ip`, where it was last spent. \
+            "Where one identity is signed in, as `refresh_tokens`, sorted by `id`: one for each sign-in, with its `id`; `created`, when; `ip` and `user_agent`, from where and by what it was begun; and `last_used` and `last_ip`, where it was last spent. \
              `account` is the account, as `list_accounts` names it, and `name` the identity's name, as `list_identities` gives it. Times are seconds since 1970. The token itself is never answered. \
              `count` is how many to answer at most, 50 where absent. `more_after` says there are more: ask again with `after` the last `id` answered. `before` asks for the page that ends just before one.",
         ),

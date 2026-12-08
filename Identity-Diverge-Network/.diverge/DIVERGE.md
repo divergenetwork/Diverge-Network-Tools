@@ -214,8 +214,9 @@ Where one identity is signed in. Each sign-in is one refresh token.
 { "account": "github.12345", "name": "daemon" }
 ```
 
-It answers `refresh_tokens`, the newest sign-in first. `after` and
-`before` name one by its `id`, which must be one of the identity's:
+It answers `refresh_tokens`, sorted by `id`, which is also what
+`after` and `before` name. An id never changes, so the order holds
+from one page to the next:
 
 ```json
 { "refresh_tokens": [

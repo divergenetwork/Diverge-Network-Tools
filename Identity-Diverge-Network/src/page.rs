@@ -23,8 +23,7 @@ pub struct Asked<'a> {
 }
 
 /// Where a cursor stands in a sorted list: how many items are before
-/// it, and the index of the first item after it. Its own failure is a
-/// cursor that names nothing the list can place.
+/// it, and the index of the first item after it.
 pub type Placed = Result<(usize, usize), String>;
 
 /// Where `cursor` stands among `sorted`, by each item's `key`, which
@@ -32,13 +31,6 @@ pub type Placed = Result<(usize, usize), String>;
 /// between two.
 pub fn by_key<T>(sorted: &[T], cursor: &str, key: impl Fn(&T) -> &str) -> Placed {
     Ok((sorted.partition_point(|item| key(item) < cursor), sorted.partition_point(|item| key(item) <= cursor)))
-}
-
-/// Where `cursor` stands among `sorted`, as the item whose `id` it is,
-/// for a list sorted by something else. One that is no item's id
-/// stands nowhere.
-pub fn by_id<T>(sorted: &[T], cursor: &str, id: impl Fn(&T) -> &str, what: &str) -> Placed {
-    sorted.iter().position(|item| id(item) == cursor).map(|index| (index, index + 1)).ok_or_else(|| format!("the {what} has no {cursor:?}, so there is nothing to list before or after it"))
 }
 
 /// The page of `sorted` that is `asked` for, and whether there is more
@@ -115,18 +107,6 @@ mod tests {
     #[test]
     fn a_count_of_nothing_is_refused() {
         assert!(cut(vec!["a"], Asked { count: Some(0), ..Asked::default() }, |sorted, cursor| by_key(sorted, cursor, |item| item)).is_err());
-    }
-
-    #[test]
-    fn a_cursor_by_id_is_an_item_of_the_list() {
-        // Sorted by something other than the id.
-        let sorted = vec![("z", 1), ("m", 2), ("a", 3)];
-        let place = |sorted: &[(&str, i32)], cursor: &str| by_id(sorted, cursor, |item| item.0, "list");
-        let (page, before, after) = cut(sorted.clone(), Asked { after: Some("z"), count: Some(1), ..Asked::default() }, place).expect("a page");
-        assert_eq!((page, before, after), (vec![("m", 2)], true, true));
-        let (page, _, _) = cut(sorted.clone(), Asked { before: Some("a"), ..Asked::default() }, place).expect("a page");
-        assert_eq!(page, vec![("z", 1), ("m", 2)]);
-        assert!(cut(sorted, Asked { after: Some("gone"), ..Asked::default() }, place).is_err());
     }
 
     #[test]
