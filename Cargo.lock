@@ -552,6 +552,8 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "diverge-sdk",
+ "futures-util",
+ "reqwest",
  "rmcp",
  "schemars",
  "serde",

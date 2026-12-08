@@ -6,23 +6,14 @@
   "schema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "Arguments",
-    "description": "The arguments a tool of this image is made with.",
+    "description": "The arguments a tool of this image is made with.\n\nNone. `{}` is the one value. The accounts the tool keeps are signed\nin through it, and are no argument.",
     "type": "object",
-    "properties": {
-      "greeting": {
-        "description": "What a greeting begins with. Absent, `Hello`.",
-        "type": "string",
-        "default": "Hello"
-      }
-    },
     "additionalProperties": false
   },
   "memory": 268435456,
   "disk": 268435456,
   "mode": "lazy",
-  "scope": "instance",
-  "frontend": true,
-  "api": true
+  "scope": "instance"
 }
 ---
 # Diverge-Network-Tool
@@ -30,38 +21,106 @@
 A tool that manages identity credentials, and lets agents use the
 Diverge registry and identity APIs.
 
-It is hello world for now. It greets, and keeps its greetings, and has
-none of what it is for yet.
+What it does now is keep **accounts**: GitHub and Google accounts,
+each signed in by a person the tool asks. An account is what proves
+its owner to `identity.diverge.network` and to the registry; what an
+agent does there with one is to come.
 
 ## Arguments
 
-```json
-{ "greeting": "Hello" }
-```
-
-- **`greeting`:** what a greeting begins with. Absent, `Hello`.
-
-It takes no credential.
+None: `{}`. It takes no credential. The accounts it keeps are signed
+in through it.
 
 ## Tools
 
 | tool | what it does |
 |---|---|
-| `hello` | greets `name`, or the world, and keeps the greeting |
-| `greetings` | the latest greetings kept, the newest first |
-| `daemon_version` | the version of the Diverge daemon it runs under |
+| `list_accounts` | the accounts the tool keeps |
+| `add_account` | has a person sign a GitHub or a Google account in, and keeps it |
+| `remove_account` | forgets an account |
 
-## Frontend
+### `list_accounts`
 
-A page that lists the greetings and adds one.
+It takes nothing, and answers `accounts`:
 
-## API
+```json
+{ "accounts": [
+  { "account": "github.12345", "issuer": "github", "id": "12345", "username": "ronald", "added": 1796240000 }
+] }
+```
 
-- `GET /api/greetings`: the latest greetings, the newest first.
-- `POST /api/greetings`, with `{"name":…}` or `{}`: greets, keeps the
-  greeting and answers it, `201`.
+- **`account`** names the account, written `<issuer>.<id>`.
+- **`username`** is the account's username at
+  `identity.diverge.network`: the first part of every subject of its,
+  and its namespace at the registry. Null where it has set none.
+- **`added`** is when it was signed in here, in seconds since 1970.
+- No token is ever answered.
+
+### `add_account`
+
+An account is signed in by a person, at its issuer's own page, with a
+code. The tool has no page to show the code on, so it asks: it puts a
+**request** to whoever is named, which says the page to open and the
+code to enter.
+
+```json
+{
+  "issuer": "github",
+  "recipients": { "accounts": [{ "issuer": "https://identity.diverge.network", "subject": "ronald.admin" }] },
+  "timeout_seconds": 300
+}
+```
+
+- **`issuer`:** `github` or `google`. Required.
+- **`recipients`:** who is asked. Any of `accounts`, `account_tags`,
+  `agents`, `agent_tags`, `standalone_tools`, `standalone_tool_tags`,
+  `dependency_tools` and `dependency_tool_tags`, each a list, so more
+  than one of each. The request goes to every one named. Absent, it
+  goes to everyone the tool may ask.
+- **`timeout_seconds`:** how long to wait for the sign-in. Absent, and
+  at most, for as long as the issuer's code is good: about fifteen
+  minutes at GitHub, thirty at Google.
+
+What happens, in order:
+
+1. The tool asks the issuer for a code.
+2. It puts the request. One that would go to nobody ends the call
+   there.
+3. It waits for the sign-in itself, not for an answer to the request:
+   nobody has to answer.
+4. When the wait ends, however it ends, the request is withdrawn.
+5. An account signed in is kept, in place of what was kept of it
+   before, and answered: `account`, `issuer`, `id`, `username`.
+
+A sign-in that is denied, or that nobody makes in time, is the tool's
+error, and nothing is kept.
+
+Whoever enters the code signs in **their own** account: the request
+names no account, and the account added is the one of the person who
+signed in.
+
+### `remove_account`
+
+```json
+{ "account": "github.12345" }
+```
+
+It answers `removed`, false where no such account was kept. The
+account's sign-in is deleted here and ended nowhere else. It cannot be
+undone: the account is signed in again to have it back.
+
+## What it keeps
+
+The accounts, in the **image's** database: every tool of this image on
+the daemon keeps, and reaches, the same accounts. Each is kept with
+the tokens its issuer answered, which are the account. Whoever may
+call this tool may use every account it keeps.
 
 ## What it needs
 
-256 MiB of memory and 256 MiB of disk. It asks the daemon for no
-permission.
+256 MiB of memory and 256 MiB of disk, and the network: it reaches
+GitHub, Google and `identity.diverge.network`.
+
+Of the daemon, one thing: to put a request to anyone. That is the
+`request` action over accounts, over agents, over standalone tools
+and over dependency tools.

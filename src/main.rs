@@ -1,8 +1,8 @@
 //! Diverge-Network-Tool, as a tool container: identity credentials,
 //! and the Diverge registry and identity APIs, for agents.
 //!
-//! It is hello world for now: it greets, and keeps its greetings, as
-//! the scaffold it was started from does.
+//! What it does now is keep accounts: GitHub and Google accounts,
+//! each signed in by a person the tool asks, listed and forgotten.
 //!
 //! The program is an HTTP server on the container's loopback, at the
 //! port [`diverge_sdk::container_proxy::inside::port()`] names, and
@@ -12,8 +12,6 @@
 //! |---|---|---|
 //! | `POST /register` | the registration, once | [`register`] |
 //! | `/mcp` | the MCP server: the tools an agent calls | [`mcp`] |
-//! | `/frontend` | a page for a person | [`frontend`] |
-//! | `/api` | plain HTTP, for a caller that knows it | [`api`] |
 //!
 //! `--schema`, the program's one argument, prints the JSON Schema of
 //! the arguments it takes, which is the `schema` of the image's
@@ -25,13 +23,10 @@
 //! touches it at registration: the database and the daemon are reached
 //! on first use.
 
-mod api;
 mod arguments;
-mod caller;
-mod daemon;
-mod frontend;
 mod mcp;
 mod register;
+mod sign_in;
 mod state;
 mod store;
 
@@ -79,19 +74,15 @@ async fn serve() {
     // No MCP session ends for being idle, and none for being slow to
     // begin. rmcp's defaults end a session after five minutes in which
     // neither side sent anything, and one that is not initialized in
-    // time. The only caller here is the proxy, which keeps one session
-    // for as long as it needs it: a session ends when the proxy ends
-    // it, or the container does.
+    // time. A sign-in is waited for far longer than that, and the only
+    // caller here is the proxy, which keeps one session for as long as
+    // it needs it: a session ends when the proxy ends it, or the
+    // container does.
     let mut sessions = LocalSessionManager::default();
     sessions.session_config.keep_alive = None;
     sessions.session_config.init_timeout = None;
-    let served = state.clone();
-    let mcp = StreamableHttpService::new(move || Ok(mcp::Server(served.clone())), Arc::new(sessions), StreamableHttpServerConfig::default());
-    let app = axum::Router::new()
-        .route("/register", axum::routing::post(register::register))
-        .nest_service("/mcp", mcp)
-        .merge(frontend::routes(state.clone()))
-        .merge(api::routes(state));
+    let mcp = StreamableHttpService::new(move || Ok(mcp::Server(state.clone())), Arc::new(sessions), StreamableHttpServerConfig::default());
+    let app = axum::Router::new().route("/register", axum::routing::post(register::register)).nest_service("/mcp", mcp);
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", diverge_sdk::container_proxy::inside::port())).await.expect("the port could not be bound");
     axum::serve(listener, app).await.expect("the server stopped unexpectedly");
 }

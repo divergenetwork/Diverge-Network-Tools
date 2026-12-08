@@ -7,31 +7,29 @@ use axum::Json;
 use axum::http::StatusCode;
 use diverge_sdk::container_proxy::inside::register::request::Request;
 use diverge_sdk::container_proxy::inside::register::response::Response;
-use diverge_sdk::shared::permission::Grant;
+use diverge_sdk::shared::permission::{Grant, Reach, accounts, agents, dependency_tools, standalone_tools};
 use serde_json::{Value, json};
 
 use crate::arguments::Arguments;
 
-/// The one registration: the request, and its arguments as read.
-static REGISTERED: OnceLock<(Request, Arguments)> = OnceLock::new();
+/// The one registration.
+static REGISTERED: OnceLock<Request> = OnceLock::new();
 
-/// The arguments the tool was made with, once it is registered.
-pub fn arguments() -> Option<&'static Arguments> {
-    REGISTERED.get().map(|(_, arguments)| arguments)
-}
-
-/// What the tool asks of the daemon: nothing.
+/// What the tool asks of the daemon: to put a request to anyone, and
+/// nothing else.
 ///
-/// Asking the daemon its version, which `daemon_version` does, needs
-/// no grant. A tool that does more states each grant it uses here, and
-/// no more than it uses: to message the agents attached to it, for
-/// one,
-///
-/// ```ignore
-/// Grant::Agents(agents::Permission::Over { actions: vec![agents::Over::Message], within: agents::Within::Attached })
-/// ```
+/// An account is signed in by a person, at its issuer's own page. The
+/// tool asks for that by a request, which gives the page and the code,
+/// to whoever the caller names: an account, an agent, a standalone
+/// tool or a dependency tool, or all of them. Each of the four kinds
+/// has its own grant.
 fn permissions() -> Vec<Grant> {
-    Vec::new()
+    vec![
+        Grant::Accounts(accounts::Permission::Over { actions: vec![accounts::Over::Request], within: Reach::Any }),
+        Grant::Agents(agents::Permission::Over { actions: vec![agents::Over::Request], within: agents::Within::Any }),
+        Grant::StandaloneTools(standalone_tools::Permission::Over { actions: vec![standalone_tools::Over::Request], within: standalone_tools::Within::Any }),
+        Grant::DependencyTools(dependency_tools::Permission::Over { actions: vec![dependency_tools::Over::Request], within: dependency_tools::Within::Any }),
+    ]
 }
 
 /// `POST /register`. The rules:
@@ -47,9 +45,9 @@ fn permissions() -> Vec<Grant> {
 /// daemon are reached on first use.
 pub async fn register(Json(request): Json<Request>) -> Result<(StatusCode, Json<Response>), (StatusCode, Json<Value>)> {
     // Rule 1.
-    let arguments = serde_json::from_value::<Arguments>(request.arguments.clone()).map_err(|error| (StatusCode::BAD_REQUEST, Json(json!({ "kind": "arguments", "error": error.to_string() }))))?;
+    serde_json::from_value::<Arguments>(request.arguments.clone()).map_err(|error| (StatusCode::BAD_REQUEST, Json(json!({ "kind": "arguments", "error": error.to_string() }))))?;
     // Rule 2.
-    if REGISTERED.set((request, arguments)).is_err() {
+    if REGISTERED.set(request).is_err() {
         return Err((StatusCode::CONFLICT, Json(json!({ "kind": "registered", "error": "already registered, and it never changes" }))));
     }
     // Rule 3.
