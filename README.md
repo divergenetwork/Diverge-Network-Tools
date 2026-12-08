@@ -51,7 +51,7 @@ built for stated, and stars. Every tool takes an `account` to act as.
 
 It keeps no account itself: it asks the identity tool for an
 account's token, through the daemon. The identity tool it asks is
-Identity-Diverge-Network 0.1.0, by its digest, deployed as a
+Identity-Diverge-Network 1.0.0, by its digest, deployed as a
 dependency tool: an agent declares it exactly as the registry tool's
 document says, or the registry tool does not find it.
 

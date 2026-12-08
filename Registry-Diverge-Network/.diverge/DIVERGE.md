@@ -46,7 +46,7 @@ names it, as `github.12345` is.
 ### The identity tool it asks
 
 It asks one identity tool, and only that one: Identity-Diverge-Network
-0.1.0, deployed as a dependency tool. An agent that is to use an
+1.0.0, deployed as a dependency tool. An agent that is to use an
 account here declares the identity tool among its dependencies,
 **exactly so**:
 

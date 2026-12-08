@@ -46,7 +46,7 @@ use tokio::sync::Mutex;
 
 use crate::state::Shared;
 
-/// The identity tool's image: Identity-Diverge-Network 0.1.0, by its
+/// The identity tool's image: Identity-Diverge-Network 1.0.0, by its
 /// digest. A release of the identity tool this tool is to ask is a
 /// new digest here, and a release of this tool.
 pub const IDENTITY_DIGEST: &str = "sha256:b386793423693c93c2b5fac8ade5bc4daa6106981402c9e9ebf9d99824f1f33a";
