@@ -13,7 +13,7 @@
   "memory": 268435456,
   "disk": 268435456,
   "mode": "lazy",
-  "scope": "instance"
+  "scope": "template"
 }
 ---
 # Registry-Diverge-Network
@@ -115,6 +115,12 @@ Each is done as the `account` named.
 | `star_repository` | stars a repository |
 | `unstar_repository` | removes the star |
 | `has_starred` | whether the account starred it |
+
+## How it is run
+
+It is `lazy`, and its scope is `template`: declared as a dependency,
+there is one of it for every agent that declares it, from any agent
+template. It keeps nothing of any one agent's.
 
 ## What it needs
 
