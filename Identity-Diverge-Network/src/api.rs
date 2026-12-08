@@ -33,6 +33,12 @@
 //!    `{"error":…}`.
 //! 6. No answer is to be kept by anything between: `Cache-Control:
 //!    no-store`.
+//! 7. `GET /api/accounts` is every account the tool keeps, as
+//!    `accounts`, sorted by `account`: each with `account`, `issuer`,
+//!    `id`, `username` and `added`, as `list_accounts` states one,
+//!    and with no token. It is for a tool that lets its own caller
+//!    choose an account to work as. Rule 4 holds of it too: the
+//!    accounts are not published.
 
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -43,12 +49,16 @@ use diverge_sdk::identity_diverge_network;
 use diverge_sdk::shared::mcp::attestation::Caller;
 use serde_json::json;
 
+use crate::page::Asked;
 use crate::state::Shared;
 use crate::store::{self, Refused};
 
+/// The path of the accounts: rule 7.
+pub const ACCOUNTS: &str = "/api/accounts";
+
 /// The routes beneath `/api`.
 pub fn routes(state: Shared) -> Router {
-    Router::new().route("/api/accounts/{account}/token", get(of_account)).route("/api/usernames/{username}/token", get(of_username)).with_state(state)
+    Router::new().route(ACCOUNTS, get(accounts)).route("/api/accounts/{account}/token", get(of_account)).route("/api/usernames/{username}/token", get(of_username)).with_state(state)
 }
 
 /// Rule 5: a refusal, its status and why.
@@ -83,6 +93,19 @@ async fn answered(state: &Shared, issuer: &str, id: &str) -> Response {
     let username = state.store.username(&state.client, &state.http, issuer, id).await.ok().flatten();
     let body = json!({ "account": format!("{}.{id}", issuer.name), "issuer": issuer.name, "username": username, "token": granted.token, "expires": granted.expires });
     ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
+}
+
+/// Rule 7.
+async fn accounts(State(state): State<Shared>, headers: HeaderMap) -> Response {
+    if let Err(why) = admitted(&headers) {
+        return refused(StatusCode::FORBIDDEN, why);
+    }
+    // Every account, as one page: a caller that pages does so itself.
+    let all = Asked { after: None, before: None, count: Some(u64::MAX) };
+    match state.store.list(&state.client, &state.http, all).await {
+        Ok((accounts, _, _)) => ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "accounts": accounts }))).into_response(),
+        Err(why) => refused(StatusCode::BAD_GATEWAY, why),
+    }
 }
 
 /// Rule 1.

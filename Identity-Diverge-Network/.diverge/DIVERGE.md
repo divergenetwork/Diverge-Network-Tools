@@ -286,8 +286,23 @@ token.
 ## API
 
 For another tool that works for an account at
-`identity.diverge.network` or at the registry: the account's token,
-over the tool's own connection to the daemon.
+`identity.diverge.network` or at the registry, over the tool's own
+connection to the daemon: the accounts there are, and an account's
+token.
+
+```text
+GET /api/accounts
+```
+
+```json
+{ "accounts": [
+  { "account": "github.12345", "issuer": "github", "id": "12345", "username": "ronald", "added": 1796240000 }
+] }
+```
+
+Every account the tool keeps, sorted by `account`, each as
+`list_accounts` states it, and with no token: for a tool that lets its
+own caller choose an account to work as.
 
 | request | whose token |
 |---|---|
