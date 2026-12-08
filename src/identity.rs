@@ -67,7 +67,7 @@ pub async fn add(state: &Shared, parameters: Add) -> Result<Value, String> {
     let (issuer, id) = store::named(&parameters.account)?;
     let issuer = identity_diverge_network::issuer(issuer).map_err(|error| error.to_string())?;
     let username = state.store.username(&state.client, &state.http, issuer, id).await?.ok_or_else(|| {
-        format!("the account {} has set no username at identity.diverge.network, and so owns no identity: it sets one first, once and for good", parameters.account)
+        format!("the account {} has set no username at identity.diverge.network, and so owns no identity: `set_account_username` sets one, once and for good", parameters.account)
     })?;
     let subject = format!("{username}.{}", parameters.name);
     // Rule 2.

@@ -39,6 +39,7 @@ in through it.
 | `list_accounts` | the accounts the tool keeps |
 | `add_account` | has a person sign a GitHub or a Google account in, and keeps it |
 | `remove_account` | forgets an account |
+| `set_account_username` | sets an account's username, once and for good |
 | `add_identity` | signs an identity of an account's in on the daemon's host |
 
 ### `list_accounts`
@@ -54,7 +55,8 @@ It takes nothing, and answers `accounts`:
 - **`account`** names the account, written `<issuer>.<id>`.
 - **`username`** is the account's username at
   `identity.diverge.network`: the first part of every subject of its,
-  and its namespace at the registry. Null where it has set none.
+  and its namespace at the registry. It is always there, and is
+  `null` where the account has set none.
 - **`added`** is when it was signed in here, in seconds since 1970.
 - No token is ever answered.
 
@@ -111,6 +113,27 @@ It answers `removed`, false where no such account was kept. The
 account's sign-in is deleted here and ended nowhere else. It cannot be
 undone: the account is signed in again to have it back.
 
+### `set_account_username`
+
+An account's username is the first part of every identity of its, and
+its namespace at the registry. An account with none owns no identity.
+
+```json
+{ "account": "github.12345", "username": "ronald" }
+```
+
+- **`account`:** the account, as `list_accounts` names it. Required.
+- **`username`:** 1 to 39 of `a-z`, `0-9`, `-` and `_`, beginning and
+  ending with a letter or a digit, with no two of `-` and `_` next to
+  each other. Required.
+
+It answers `account` and `username`, as it was set.
+
+- **Once, and for good.** A username is never changed and never given
+  up. An account that has one already is refused, with the one it has.
+- A username that another account has, or that nobody may have, is
+  refused: choose another.
+
 ### `add_identity`
 
 An identity at `identity.diverge.network` is `<username>.<name>`: the
@@ -135,7 +158,7 @@ It answers the identity: `issuer`, which is
 - **New or not, the same.** A name never used before begins a new
   identity. One used before signs the same identity in again.
 - **The account has a username**, or it owns no identity and the call
-  is refused. A username is set once, and never changes.
+  is refused. `set_account_username` sets one.
 
 ## What it keeps
 

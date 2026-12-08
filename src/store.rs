@@ -189,6 +189,41 @@ impl Store {
         Ok(username)
     }
 
+    /// Set the username of the account `id` at `issuer`, at
+    /// `identity.diverge.network`, as the account, and keep it. Once:
+    /// a username is never changed, and never given up. The rules:
+    ///
+    /// 1. An account that has one already is refused, with the one it
+    ///    has, which is kept.
+    /// 2. A username that is another account's, or that nobody may
+    ///    have, is refused.
+    /// 3. One that may be no username is refused, with the rule as
+    ///    `identity.diverge.network` says it.
+    pub async fn set_username(&self, client: &Client, http: &reqwest::Client, issuer: &'static Issuer, id: &str, username: &str) -> Result<String, String> {
+        let account = format!("{}.{id}", issuer.name);
+        let token = self.token(client, http, issuer, id, issuer.presents).await?;
+        let set = match identity_diverge_network::set_username(http, SERVICE, issuer, &token, username).await {
+            Ok(set) => set,
+            Err(Error::Service { code, description, .. }) => {
+                return Err(match code.as_str() {
+                    // Rule 1.
+                    "username_set" => match self.learn(client, http, issuer, id).await {
+                        Ok(Some(has)) => format!("the account {account} already has the username {has}, and a username never changes"),
+                        _ => format!("the account {account} already has a username, and a username never changes"),
+                    },
+                    // Rule 2.
+                    "username_taken" => format!("the username {username} is taken: choose another"),
+                    // Rule 3.
+                    "invalid_request" => format!("{username:?} may not be a username: {}", description.unwrap_or(code)),
+                    _ => format!("identity.diverge.network refused, `{code}`: {}", description.unwrap_or_default()),
+                });
+            }
+            Err(error) => return Err(format!("identity.diverge.network could not be asked to set the username: {error}")),
+        };
+        sqlx::query("update accounts set username = $3 where issuer = $1 and id = $2").bind(issuer.name).bind(id).bind(&set).execute(self.pool(client).await?).await.map_err(failed)?;
+        Ok(set)
+    }
+
     /// The token, `which` of the two, of the account `id` at `issuer`,
     /// good to use now. One transaction, the row locked in it. In
     /// order:
@@ -245,6 +280,12 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_account_with_no_username_says_null() {
+        let account = Account { account: "github.12345".to_string(), issuer: "github".to_string(), id: "12345".to_string(), username: None, added: 7 };
+        assert_eq!(serde_json::to_value(&account).expect("JSON"), serde_json::json!({ "account": "github.12345", "issuer": "github", "id": "12345", "username": null, "added": 7 }));
+    }
 
     #[test]
     fn an_account_is_its_issuer_and_its_id() {

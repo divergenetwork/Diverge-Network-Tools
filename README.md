@@ -24,6 +24,7 @@ tool approving the login as the account.
 | `list_accounts` | the accounts the tool keeps |
 | `add_account` | has a person sign a GitHub or a Google account in, and keeps it |
 | `remove_account` | forgets an account |
+| `set_account_username` | sets an account's username, once and for good |
 | `add_identity` | signs an identity of an account's in on the daemon's host |
 
 The rest of what an agent does with an account, at

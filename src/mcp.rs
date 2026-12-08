@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use diverge_sdk::identity_diverge_network;
 use rmcp::model::{CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, JsonObject, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool};
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler};
@@ -30,8 +31,21 @@ pub struct Remove {
     pub account: String,
 }
 
+/// `set_account_username`'s parameters.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetUsername {
+    /// The account, as `list_accounts` names it: `<issuer>.<id>`, as
+    /// `github.12345` is.
+    pub account: String,
+    /// The username: 1 to 39 of `a-z`, `0-9`, `-` and `_`, beginning
+    /// and ending with a letter or a digit, with no two of `-` and `_`
+    /// next to each other.
+    pub username: String,
+}
+
 /// Every tool's name, in the order they are listed.
-pub const NAMES: [&str; 4] = ["list_accounts", "add_account", "remove_account", "add_identity"];
+pub const NAMES: [&str; 5] = ["list_accounts", "add_account", "remove_account", "set_account_username", "add_identity"];
 
 /// Every tool, as `tools/list` states them.
 pub fn all() -> Vec<Tool> {
@@ -39,7 +53,7 @@ pub fn all() -> Vec<Tool> {
         tool::<Nothing>(
             "list_accounts",
             "The GitHub and Google accounts this tool keeps, as `accounts`: each with `account`, which names it, written `<issuer>.<id>`; `issuer`; `id`; \
-             `username`, its username at identity.diverge.network, null where it has set none; and `added`, when it was signed in here. No token is ever answered. \
+             `username`, its username at identity.diverge.network, which is null where it has set none; and `added`, when it was signed in here. No token is ever answered. \
              Every tool of this image on the daemon keeps the same accounts.",
         ),
         tool::<sign_in::Add>(
@@ -55,6 +69,13 @@ pub fn all() -> Vec<Tool> {
             "remove_account",
             "Forget an account this tool keeps, by its `account` as `list_accounts` names it. Answers `removed`, false where no such account was kept. \
              Its sign-in is deleted here and ended nowhere else: the account stays signed in at its issuer, and what it signed in elsewhere stays signed in. It cannot be undone: the account is signed in again to have it back.",
+        ),
+        tool::<SetUsername>(
+            "set_account_username",
+            "Set an account's username at identity.diverge.network: the first part of every identity of its, and its namespace at the registry. \
+             ONCE AND FOR GOOD: a username is never changed and never given up, so be sure of it, and ask the account's owner where it is not yours to choose. \
+             `account` is the account, as `list_accounts` names it, where its `username` is null. Answers `account` and `username`, as it was set. \
+             An account that already has one, and a username that is taken or may be none, are refused, and nothing changes.",
         ),
         tool::<identity::Add>(
             "add_identity",
@@ -80,6 +101,12 @@ async fn call(state: &Shared, name: &str, arguments: JsonObject) -> CallToolResu
                 let remove: Remove = parameters(arguments)?;
                 let (issuer, id) = store::named(&remove.account)?;
                 json!({ "removed": state.store.remove(&state.client, issuer, id).await? })
+            }
+            "set_account_username" => {
+                let set: SetUsername = parameters(arguments)?;
+                let (issuer, id) = store::named(&set.account)?;
+                let issuer = identity_diverge_network::issuer(issuer).map_err(|error| error.to_string())?;
+                json!({ "account": set.account, "username": state.store.set_username(&state.client, &state.http, issuer, id, &set.username).await? })
             }
             "add_identity" => identity::add(state, parameters(arguments)?).await?,
             _ => return Err(format!("there is no tool named {name}")),
