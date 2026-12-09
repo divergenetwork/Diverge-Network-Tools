@@ -46,10 +46,10 @@ use tokio::sync::Mutex;
 
 use crate::state::Shared;
 
-/// The identity tool's image: Identity-Diverge-Network 1.0.1, by its
+/// The identity tool's image: Identity-Diverge-Network 1.0.2, by its
 /// digest. A release of the identity tool this tool is to ask is a
 /// new digest here, and a release of this tool.
-pub const IDENTITY_DIGEST: &str = "sha256:0aab7a592838319cf0137439b4aa45bfda7f3d7e166a20d85c03a3f4a2bd3ae5";
+pub const IDENTITY_DIGEST: &str = "sha256:81082bcce52afb7c600f35787d576901d1ec6005eb3b2911f98a818cf695d682";
 
 /// Where the identity tool's image is fetched from. It is no part of
 /// the template's id: a reference says where the bytes are, not what
@@ -239,7 +239,7 @@ mod tests {
         // And it is this one, for the namespace `my-team`. A change to
         // the template is a change to this line, made knowingly: an
         // agent's declaration must change with it.
-        assert_eq!(id, "f49a0e15b75f104735f30096aba240373d0c96cbaa263fcdbccad475ad60c69b");
+        assert_eq!(id, "bfe810e21de89a19cbcd371c336b879862949b108fa1372689c4f6c8a8e4ddf5");
         // Another namespace is another tool.
         assert_ne!(id, identity_id_of("other-team"));
         // The reference is where the image is fetched, and changes no id.

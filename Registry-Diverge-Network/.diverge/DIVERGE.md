@@ -58,7 +58,7 @@ names it, as `github.12345` is.
 ### The identity tool it asks
 
 It asks one identity tool, and only that one: Identity-Diverge-Network
-1.0.1, **made with this tool's own namespace**, deployed as a
+1.0.2, **made with this tool's own namespace**, deployed as a
 dependency tool. An identity tool keeps the accounts of one namespace,
 and this tool has no name for another's. An agent that is to use an
 account here declares the identity tool among its dependencies,
@@ -67,7 +67,7 @@ account here declares the identity tool among its dependencies,
 ```json
 {
   "image": {
-    "digest": "sha256:0aab7a592838319cf0137439b4aa45bfda7f3d7e166a20d85c03a3f4a2bd3ae5",
+    "digest": "sha256:81082bcce52afb7c600f35787d576901d1ec6005eb3b2911f98a818cf695d682",
     "references": [{ "registry": "registry.diverge.network", "name": "diverge/identity-diverge-network" }]
   },
   "extra_memory": 0,
@@ -78,7 +78,7 @@ account here declares the identity tool among its dependencies,
 
 The daemon names a dependency tool by the hash of its template, and
 this tool asks for that one hash: for the namespace `my-team`, it is
-`f49a0e15b75f104735f30096aba240373d0c96cbaa263fcdbccad475ad60c69b`.
+`bfe810e21de89a19cbcd371c336b879862949b108fa1372689c4f6c8a8e4ddf5`.
 A template that differs in anything but its `references`, in an extra
 byte of memory, in a mount, or in its namespace, is another tool to
 the daemon, and this tool does not find it.
