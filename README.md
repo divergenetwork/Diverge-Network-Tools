@@ -8,56 +8,75 @@ let agents use the Diverge network's own services.
 | [`registry.diverge.network/diverge/identity-diverge-network`](https://diverge.network/registry/diverge/identity-diverge-network) | [`Identity-Diverge-Network`](Identity-Diverge-Network) | accounts at `identity.diverge.network`, and the identities they own |
 | [`registry.diverge.network/diverge/registry-diverge-network`](https://diverge.network/registry/diverge/registry-diverge-network) | [`Registry-Diverge-Network`](Registry-Diverge-Network) | `registry.diverge.network`: what it holds read, repositories managed, images published |
 
-## Identity-Diverge-Network
+Each has a page of its own that says how to give it to an agent, and
+what the agent can then do:
 
-It keeps accounts. A GitHub or a Google account is signed in by a
-person: the tool puts a request, which gives the page to open and the
-code to enter, to whoever its caller names, waits for the sign-in, and
-withdraws the request. The accounts are kept in the template's database, so they are the
-namespace's the tool was made with.
+- [Identity-Diverge-Network](Identity-Diverge-Network/.diverge/DIVERGE.md)
+  keeps GitHub and Google accounts, each signed in by a person it
+  asks, and with one signs identities in on the daemon's host.
+- [Registry-Diverge-Network](Registry-Diverge-Network/.diverge/DIVERGE.md)
+  reads what the registry holds, manages what an account owns there,
+  and publishes images. It keeps no account: it acts as the accounts
+  of an identity tool made with the same namespace.
 
-With an account, it sets the account's username, and adds identities
-to the daemon: a subject of `identity.diverge.network`, signed in on
-the daemon's host, with the tool approving the login as the account.
+Both are built for Diverge 1.0.4.
 
-| tool | what it does |
+What follows is for building tools that use these, and for releasing
+them.
+
+## The identity tool's API
+
+For another tool that works for an account at
+`identity.diverge.network` or at the registry, as the registry tool
+does: the accounts there are, and an account's token. It is reached
+over the calling tool's own connection to the daemon, which must let
+it use `api` over the identity tool.
+
+```text
+GET /api/accounts
+```
+
+```json
+{ "accounts": [
+  { "account": "github.12345", "issuer": "github", "id": "12345", "username": "ronald", "added": 1796240000 }
+] }
+```
+
+Every account the tool keeps, sorted by `account`, with no token.
+
+| request | whose token |
 |---|---|
-| `list_accounts` | the accounts the tool keeps |
-| `add_account` | has a person sign a GitHub or a Google account in, and keeps it |
-| `remove_account` | forgets an account |
-| `set_account_username` | sets an account's username, once and for good |
-| `list_identities` | the identities an account owns, and whether each is on the daemon |
-| `add_identity` | signs an identity of an account's in on the daemon's host |
-| `list_refresh_tokens` | where one identity is signed in |
-| `delete_refresh_token` | ends one sign-in of an identity |
+| `GET /api/accounts/{account}/token` | the account written `<issuer>.<id>` |
+| `GET /api/usernames/{username}/token` | the account whose username that is |
 
-It also has an API, for another tool that works for an account: the
-account's token, good now, and when it expires. The registry tool is
-to have its credentials from there.
+Both answer the same:
 
-It is lazy, and its scope is `template`. How to use it is
-[`Identity-Diverge-Network/.diverge/DIVERGE.md`](Identity-Diverge-Network/.diverge/DIVERGE.md).
-It is built for Diverge 1.0.3.
+```json
+{ "account": "github.12345", "issuer": "github", "username": "ronald", "token": "…", "expires": null }
+```
 
-## Registry-Diverge-Network
+- **`token`** is the one of the account's that
+  `identity.diverge.network` and the registry take: GitHub's access
+  token, Google's ID token. It is good now, renewed first where it had
+  expired.
+- **`expires`** is when it stops being good, in seconds since 1970, or
+  `null` for one that does not expire. A token answered has at least a
+  minute left.
+- **`issuer`** is what the token is presented with: at the registry,
+  `Authorization: Bearer <issuer>:<token>`.
 
-It reads what the registry holds: repositories, their tags and
-images, and what each image says of itself. That needs no account, and
-works.
+| status | meaning |
+|---|---|
+| `403` | the request carries no caller the daemon named, or is the public's |
+| `404` | no such account is kept |
+| `409` | the account is signed out at its issuer |
+| `502` | the database, or the issuer, could not be asked |
 
-It also manages what an account owns there, and publishes images
-from the daemon's Stores: repositories made and deleted, tags and
-images removed, publishers named, the version of Diverge an image is
-built for stated, and stars. Every tool takes an `account` to act as.
+Each failure is `{"error":…}`.
 
-It keeps no account itself: it asks the identity tool for an
-account's token, through the daemon. The identity tool it asks is
-Identity-Diverge-Network 1.0.0, by its digest, deployed as a
-dependency tool: an agent declares it exactly as the registry tool's
-document says, or the registry tool does not find it.
-
-How to use it is
-[`Registry-Diverge-Network/.diverge/DIVERGE.md`](Registry-Diverge-Network/.diverge/DIVERGE.md).
+The identity tool is named by its tool template's id: the hash of its
+image's digest, no extras, and `{"namespace": …}`. The registry tool
+computes it in `Registry-Diverge-Network/src/auth.rs`.
 
 ## Releasing
 
@@ -68,8 +87,9 @@ is published under `registry.diverge.network/diverge/`, tagged with
 that version and `latest`.
 
 A release of the identity tool is a new digest, which the registry
-tool names in `Registry-Diverge-Network/src/auth.rs`: put it there, and
-release the registry tool after it.
+tool names in `Registry-Diverge-Network/src/auth.rs` and shows in its
+own `DIVERGE.md`: put it in both, and release the registry tool after
+it.
 
 ## License
 

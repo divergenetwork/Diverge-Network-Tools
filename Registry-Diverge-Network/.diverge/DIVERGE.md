@@ -6,11 +6,11 @@
   "schema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "Arguments",
-    "description": "The arguments a tool of this image is made with.\n\nOne: the `namespace` whose accounts the tool acts as.",
+    "description": "Whose accounts the tool acts as.",
     "type": "object",
     "properties": {
       "namespace": {
-        "description": "The namespace whose accounts this tool acts as: 1 to 64\nletters, digits, `-`, `_` and `.`. It is the namespace of the\nidentity tool this tool has its credentials from: the one made\nwith the same namespace, and no other. An agent that uses this\ntool declares that identity tool as a dependency, with this\nnamespace as its one argument.",
+        "description": "The namespace of the identity tool this tool has its accounts\nfrom: 1 to 64 letters, digits, `-`, `_` and `.`. It acts as the\naccounts the identity tool made with the same namespace keeps,\nand no other's.",
         "type": "string",
         "minLength": 1,
         "maxLength": 64,
@@ -30,153 +30,122 @@
 ---
 # Registry-Diverge-Network
 
-A tool that lets agents use `registry.diverge.network`: read what it
-holds, manage what an account owns there, and publish images to it.
+Lets an agent use `registry.diverge.network`: read what it holds,
+manage what an account owns there, and publish images to it.
 
 A repository there is `<namespace>/<repository>`. A namespace is an
-account's **username**, the one it set at `identity.diverge.network`,
-and only that account changes what is in it.
+account's username, the one it set at `identity.diverge.network`, and
+only that account changes what is in it.
 
-## Accounts, and where their credentials come from
+## Before you start
 
-The registry takes an account's own sign-in, and this tool keeps no
-account. The **identity tool**, Identity-Diverge-Network, does. This
-tool asks it for an account's token, through the daemon, when a
-request needs one.
+- **Reading needs nothing.** An agent reads what anyone may with this
+  tool alone.
+- **Anything done as an account needs the identity tool**,
+  Identity-Diverge-Network, with that account signed in. This tool
+  keeps no account of its own.
+- **A provider that reaches `registry.diverge.network`.**
 
-Every tool here takes an `account`: the account to act as, by its
-username, as `ronald` is, or as the identity tool's `list_accounts`
-names it, as `github.12345` is.
+## Setting it up
 
-- **A read** with no `account` is made as nobody, and reads what
-  anyone may. With one, it reads that account's private repositories
-  too.
-- **A change to a namespace** with no `account` is made as the account
-  whose username the namespace is. One may be named all the same.
-- **A star** always names its account.
+### 1. Give the agent this tool
 
-### The identity tool it asks
-
-It asks one identity tool, and only that one: Identity-Diverge-Network
-1.0.2, **made with this tool's own namespace**, deployed as a
-dependency tool. An identity tool keeps the accounts of one namespace,
-and this tool has no name for another's. An agent that is to use an
-account here declares the identity tool among its dependencies,
-**exactly so**, with this tool's namespace:
-
-```json
-{
-  "image": {
-    "digest": "sha256:81082bcce52afb7c600f35787d576901d1ec6005eb3b2911f98a818cf695d682",
-    "references": [{ "registry": "registry.diverge.network", "name": "diverge/identity-diverge-network" }]
-  },
+```bash
+diverge run tools templates create '{
+  "image": {"digest": "sha256:<this image's digest>",
+            "references": [{"registry": "registry.diverge.network", "name": "diverge/registry-diverge-network"}]},
   "extra_memory": 0,
   "extra_disk": 0,
-  "arguments": { "namespace": "my-team" }
-}
+  "arguments": {"namespace": "my-team"}
+}'
+# {"created":"<tool template id>"}
+diverge run agents edit '{"agent":{"name":"<agent>"},"patch":[{"op":"add","path":"/tools/<tool template id>","value":{}}]}'
 ```
 
-The daemon names a dependency tool by the hash of its template, and
-this tool asks for that one hash: for the namespace `my-team`, it is
-`bfe810e21de89a19cbcd371c336b879862949b108fa1372689c4f6c8a8e4ddf5`.
-A template that differs in anything but its `references`, in an extra
-byte of memory, in a mount, or in its namespace, is another tool to
-the daemon, and this tool does not find it.
+`namespace` is the one argument, and it is required: the namespace of
+the identity tool whose accounts this tool acts as. It is 1 to 64
+letters, digits, `-`, `_` and `.`.
 
-For a credential to be had, three things are true: some agent on the
-daemon declares the identity tool so; the account is one the identity
-tool keeps; and the daemon lets this tool use the identity tool's API,
-which is the one grant it asks for beside publishing.
+### 2. Give an agent the identity tool, of the same namespace
 
-A read as nobody needs none of that.
+Skip this for an agent that only reads.
 
-## Arguments
-
-```json
-{ "namespace": "my-team" }
+```bash
+diverge run tools templates create '{
+  "image": {"digest": "sha256:81082bcce52afb7c600f35787d576901d1ec6005eb3b2911f98a818cf695d682",
+            "references": [{"registry": "registry.diverge.network", "name": "diverge/identity-diverge-network"}]},
+  "extra_memory": 0,
+  "extra_disk": 0,
+  "arguments": {"namespace": "my-team"}
+}'
+# {"created":"<identity tool template id>"}
+diverge run agents edit '{"agent":{"name":"<agent>"},"patch":[{"op":"add","path":"/tools/<identity tool template id>","value":{}}]}'
 ```
 
-- **`namespace`:** whose accounts this tool acts as. Required: 1 to 64
-  letters, digits, `-`, `_` and `.`. It is the namespace of
-  [the identity tool it asks](#the-identity-tool-it-asks): the one
-  made with the same namespace, and no other.
+- **Copy the template as it is**, with the same `namespace` as step 1,
+  and add nothing. This tool finds its identity tool by that
+  template: one that differs is another tool, which it does not find.
+- **Some agent must have it.** Give it to the same agent, and that
+  agent can also sign accounts in, as the identity tool's page says.
 
-## Tools that read
+## What an agent does with it
 
-With no `account` they need none, and read what anyone may.
+An agent sees each tool as `registry-diverge-network_<name>`.
 
-| tool | what it answers |
+| reading | |
 |---|---|
 | `browse_repositories` | every namespace's repositories of one type, `agent` or `tool` |
 | `list_repositories` | one namespace's repositories |
 | `get_repository` | one repository |
-| `list_tags` | a repository's tags |
-| `get_tag` | one tag, and the digest it names |
+| `list_tags`, `get_tag` | a repository's tags, or one tag and the digest it names |
 | `list_manifests` | a repository's images, or those built for a version of Diverge |
-| `get_image` | what an image says of itself: its type, its name, what it needs |
-| `get_image_readme` | an image's readme |
-| `get_image_schema` | the JSON Schema of an image's arguments |
+| `get_image`, `get_image_readme`, `get_image_schema` | what an image says of itself, its readme, and the schema of its arguments |
 | `find_digest` | which public repositories hold an image, by its digest |
 
-A list of repositories or of manifests is the registry's own page of
-10: `page` says which, from 1, and the answer says `count`, how many
-there are in all, and `more_before` and `more_after`. Repositories are
-ordered by `sort_by`: `created`, `updated`, `stars` or `pulls`, the
-highest first. `list_tags` is by name, with `count` and `after`.
-
-The three that read an image take a `reference`, a tag or a digest.
-Absent, they read the repository's own image: the one most recently
-pushed with a tag.
-
-## Tools that change a namespace
-
-Each is done as the account whose username the `namespace` is, or as
-`account` where one is named.
-
-| tool | what it does |
+| changing a namespace | |
 |---|---|
-| `create_repository` | makes a repository, public unless `is_private` |
+| `create_repository` | makes a repository, public unless it says otherwise |
 | `set_repository_visibility` | makes one private, or public |
 | `delete_repository` | deletes one, for good |
 | `delete_tag` | removes a tag; the image it named stays |
 | `delete_manifest` | removes an image, with the tags that name it |
 | `set_diverge_version` | states the version of Diverge an image is built for |
-| `list_publishers` | who else may push to a repository |
-| `add_publisher` | names a GitHub repository whose workflows may push to it |
-| `remove_publisher` | removes a publisher |
-| `publish_image` | publishes images from the daemon's Stores to a repository |
+| `list_publishers`, `add_publisher`, `remove_publisher` | which GitHub repositories' workflows may push to a repository |
+| `publish_image` | publishes images from the daemon's providers to a repository |
 
-`publish_image` is the one that asks the daemon: the daemon gathers
-the images from wherever they are, merges several into one, and has a
-provider push the result. The repository is there already.
-
-## Tools of a star
-
-Each is done as the `account` named.
-
-| tool | what it does |
+| stars | |
 |---|---|
-| `star_repository` | stars a repository |
-| `unstar_repository` | removes the star |
-| `has_starred` | whether the account starred it |
+| `star_repository`, `unstar_repository`, `has_starred` | stars a repository as an account, removes the star, or says whether it has one |
 
-## How it is run
+- **An account is named by its username**, as `ronald`, or as the
+  identity tool lists it, as `github.12345`.
+- **A read with no account is made as nobody.** With one, it reads
+  that account's private repositories too.
+- **A change to a namespace is made as the account whose username the
+  namespace is**, unless the agent names another.
+- **A deletion cannot be undone.**
 
-It is `lazy`, and its scope is `template`: declared as a dependency,
-there is one of it for every agent that declares it, from any agent
-template. It keeps nothing of any one agent's.
+## What it is allowed to do
 
-## What it needs
+- **Use the API of the identity tool of its namespace**, and no other
+  tool's. That is how it acts as an account.
+- **Publish images** from any provider the daemon has.
 
-128 MiB of memory and 256 MiB of disk, and the network: it reaches
-`registry.diverge.network`.
+An agent with this tool can do at the registry whatever the accounts
+of its namespace can: make and delete repositories, publish images,
+name publishers. Give it only to agents you would trust with that.
 
-Of the daemon, two things:
+## What it keeps
 
-- **To use the API of the identity tool of its own namespace**, and no
-  other tool's: `api` over that one dependency tool.
-- **To publish images**, for `publish_image`.
+Nothing. An account's token is held in memory for a minute at most,
+and is never shown to the agent.
 
-A credential had of the identity tool is kept in memory for a minute
-at most, and never past the token's own expiry. It is never answered
-to a caller, and never written anywhere.
+## If it does not work
+
+| what the agent is told | why | what to do |
+|---|---|---|
+| "the daemon has no identity tool to ask" | No agent has the identity tool from the template in step 2 | Do step 2, exactly as written, with the same namespace |
+| "the identity tool has no credential for the account" | That account is not signed in at the identity tool, or was signed out | Have an agent with the identity tool add the account |
+| The registry refuses a change | The account does not own that namespace | Act as the account whose username the namespace is |
+
+Source: [github.com/divergenetwork/Diverge-Network-Tools](https://github.com/divergenetwork/Diverge-Network-Tools), in the folder [`Registry-Diverge-Network`](https://github.com/divergenetwork/Diverge-Network-Tools/tree/main/Registry-Diverge-Network).
