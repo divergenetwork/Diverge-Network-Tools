@@ -55,9 +55,8 @@ impl Named {
 pub struct Add {
     /// Where the account is: `github` or `google`.
     pub issuer: Named,
-    /// Who is asked to sign in: any of accounts, agents, standalone
-    /// tools and dependency tools, each by name or by tag, and more
-    /// than one of each. The request goes to every one named. Absent,
+    /// Who is asked to sign in: any of accounts, agents and tools,
+    /// each named or by tag, and more than one of each. The request goes to every one named. Absent,
     /// it goes to everyone the tool may ask.
     #[serde(default)]
     pub recipients: Option<Only>,
@@ -189,12 +188,12 @@ mod tests {
                 "accounts": [{ "issuer": "https://identity.diverge.network", "subject": "ronald.admin" }, { "issuer": "https://identity.diverge.network", "subject": "ronald.other" }],
                 "account_tags": ["oncall"],
                 "agents": [{ "name": "helper" }],
-                "standalone_tools": [{ "name": "reviewer" }],
+                "tools": [{ "template": "77aa", "owner": "template" }],
             },
         }))
         .expect("every member");
         let recipients = add.recipients.expect("recipients");
-        assert_eq!((recipients.accounts.len(), recipients.agents.len(), recipients.standalone_tools.len()), (2, 1, 1));
+        assert_eq!((recipients.accounts.len(), recipients.agents.len(), recipients.tools.len()), (2, 1, 1));
         assert!(serde_json::from_value::<Add>(json!({ "issuer": "gitlab" })).is_err());
         assert!(serde_json::from_value::<Add>(json!({ "issuer": "github", "recipients": { "everyone": true } })).is_err());
         // Every issuer named here is one the SDK has.

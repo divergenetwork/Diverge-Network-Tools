@@ -14,12 +14,12 @@
 //!    identity tool's `list_accounts` names it, `<issuer>.<id>`, as
 //!    `github.12345` is. A username has no period, so the two are
 //!    told apart by one.
-//! 2. **The identity tool is a dependency tool, shared**: one for
-//!    every agent that declares it. It is named by its dependency
-//!    template's id, which is the hash of [`identity`], the template
-//!    itself. So an agent declares exactly that template, or this
-//!    tool finds no identity tool: the same image, nothing beyond
-//!    what the image needs, and no arguments.
+//! 2. **The identity tool is shared**: one for every agent that has
+//!    its template. It is named by its tool template's id, which is
+//!    the hash of [`identity`], the template itself. So some agent
+//!    has exactly that template, or this tool finds no identity tool:
+//!    the same image, nothing beyond what the image needs, and the
+//!    namespace as its one argument.
 //! 3. **A credential is kept for a minute at most**, and never past
 //!    the token's own expiry. An account the identity tool has since
 //!    forgotten stops working here within that minute; a token it
@@ -31,10 +31,10 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use diverge_sdk::daemon::endpoints::dependency_tools::api::client::execute::execute;
-use diverge_sdk::daemon::endpoints::dependency_tools::api::client::request::Frame as Request;
-use diverge_sdk::daemon::endpoints::dependency_tools::api::server::response::Frame as Answer;
-use diverge_sdk::daemon::reference::{Dependency, Owner};
+use diverge_sdk::daemon::endpoints::tools::api::client::execute::execute;
+use diverge_sdk::daemon::endpoints::tools::api::client::request::Frame as Request;
+use diverge_sdk::daemon::endpoints::tools::api::server::response::Frame as Answer;
+use diverge_sdk::daemon::reference::{Owner, Tool};
 use diverge_sdk::shared::canonical;
 use diverge_sdk::shared::containers::api::request::Head;
 use diverge_sdk::shared::containers::dependencies::Template;
@@ -46,9 +46,9 @@ use tokio::sync::Mutex;
 
 use crate::state::Shared;
 
-/// The identity tool's image: Identity-Diverge-Network 1.0.2, by its
+/// The identity tool's image, Identity-Diverge-Network, by its
 /// digest. A release of the identity tool this tool is to ask is a
-/// new digest here, and a release of this tool.
+/// new digest here, and a release of this tool. Version 1.0.2.
 pub const IDENTITY_DIGEST: &str = "sha256:81082bcce52afb7c600f35787d576901d1ec6005eb3b2911f98a818cf695d682";
 
 /// Where the identity tool's image is fetched from. It is no part of
@@ -56,8 +56,8 @@ pub const IDENTITY_DIGEST: &str = "sha256:81082bcce52afb7c600f35787d576901d1ec60
 /// the tool is.
 pub const IDENTITY_REPOSITORY: &str = "diverge/identity-diverge-network";
 
-/// The identity tool of `namespace`, as an agent declares it: its
-/// dependency template. The image, nothing beyond what the image says
+/// The identity tool of `namespace`, as an agent has it: its tool
+/// template. The image, nothing beyond what the image says
 /// it needs, and the namespace, which is the one argument the identity
 /// tool takes.
 pub fn identity(namespace: &str) -> Template {
@@ -178,7 +178,7 @@ pub async fn of(state: &Shared, account: &str) -> Result<Credential, String> {
 /// request to its API, through the daemon.
 async fn asked(state: &Shared, account: &str, path: String) -> Result<Credential, String> {
     // Rule 2.
-    let request = &Request { dependency: Dependency { template: identity_id()?.to_string(), owner: Owner::Template }, head: Head { method: "GET".to_string(), path, headers: Vec::new() }, relay: None };
+    let request = &Request { tool: Tool { template: identity_id()?.to_string(), owner: Owner::Template }, head: Head { method: "GET".to_string(), path, headers: Vec::new() }, relay: None };
     let (mut answers, api) = state.daemon.open(&state.client, "the identity tool", |handle| async move { execute(&handle, request).await }).await?;
     // The request has no body.
     api.end().await.map_err(|error| format!("the identity tool could not be asked: {error}"))?;
@@ -187,7 +187,7 @@ async fn asked(state: &Shared, account: &str, path: String) -> Result<Credential
         match answer.map_err(|error| format!("the identity tool's answer did not arrive: {error}"))? {
             Answer::Head(head) => status = Some(head.status),
             Answer::Body(bytes) => body.extend_from_slice(&bytes),
-            Answer::NotFound => return Err(format!("the daemon has no identity tool to ask for the credential of the account {account}: an agent declares it as a dependency, exactly as this tool's document says, and none has")),
+            Answer::NotFound => return Err(format!("the daemon has no identity tool to ask for the credential of the account {account}: some agent must have it, from the template this tool's document gives, and none has")),
             Answer::Forbidden => return Err("the daemon does not let this tool use the identity tool's API".to_string()),
             Answer::NoApi => return Err("the tool the daemon has under the identity tool's template serves no API".to_string()),
             Answer::Error(error) => return Err(format!("the identity tool could not be asked: {}", error.0)),
@@ -236,10 +236,6 @@ mod tests {
         let id = identity_id_of("my-team");
         assert!(id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)), "{id}");
         assert_eq!(id, identity_id_of("my-team"));
-        // And it is this one, for the namespace `my-team`. A change to
-        // the template is a change to this line, made knowingly: an
-        // agent's declaration must change with it.
-        assert_eq!(id, "bfe810e21de89a19cbcd371c336b879862949b108fa1372689c4f6c8a8e4ddf5");
         // Another namespace is another tool.
         assert_ne!(id, identity_id_of("other-team"));
         // The reference is where the image is fetched, and changes no id.

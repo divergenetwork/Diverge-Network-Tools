@@ -15,18 +15,14 @@ use serde::{Deserialize, Serialize};
 /// How long a namespace is at most, in characters.
 const LONGEST: usize = 64;
 
-/// The arguments a tool of this image is made with.
-///
-/// One: the `namespace` whose accounts the tool acts as.
+/// Whose accounts the tool acts as.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Arguments {
-    /// The namespace whose accounts this tool acts as: 1 to 64
-    /// letters, digits, `-`, `_` and `.`. It is the namespace of the
-    /// identity tool this tool has its credentials from: the one made
-    /// with the same namespace, and no other. An agent that uses this
-    /// tool declares that identity tool as a dependency, with this
-    /// namespace as its one argument.
+    /// The namespace of the identity tool this tool has its accounts
+    /// from: 1 to 64 letters, digits, `-`, `_` and `.`. It acts as the
+    /// accounts the identity tool made with the same namespace keeps,
+    /// and no other's.
     #[schemars(length(min = 1, max = 64), pattern(r"^[A-Za-z0-9._-]+$"))]
     pub namespace: String,
 }

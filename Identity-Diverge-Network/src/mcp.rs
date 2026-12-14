@@ -74,7 +74,7 @@ pub fn all() -> Vec<Tool> {
             "add_account",
             "Add a GitHub or a Google account, which a person signs in. The tool asks the issuer for a code and puts a request to `recipients`, or to everyone where none is named, \
              that gives the page to open and the code to enter there. It then waits until somebody has signed in, and withdraws the request. \
-             `recipients` may name accounts, agents, standalone tools and dependency tools, by name or by tag, more than one of each. \
+             `recipients` may name accounts, agents and tools, each named or by tag, more than one of each. \
              `timeout_seconds` is how long to wait: absent, and at most, for as long as the code is good, about fifteen minutes at GitHub and thirty at Google. \
              Answers the account: `account`, `issuer`, `id` and `username`. An account signed in again replaces what was kept of it. \
              A sign-in that is denied, that nobody makes in time, or whose request would go to nobody, is this tool's error, and nothing is kept.",

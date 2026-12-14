@@ -15,20 +15,16 @@ use serde::{Deserialize, Serialize};
 /// How long a namespace is at most, in characters.
 const LONGEST: usize = 64;
 
-/// The arguments a tool of this image is made with.
-///
-/// One: the `namespace` whose accounts the tool keeps. The accounts
-/// themselves are signed in through the tool, and are no argument.
+/// Whose accounts the tool keeps. The accounts themselves are signed
+/// in through the tool, and are no argument.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Arguments {
-    /// The namespace whose accounts this tool keeps: 1 to 64 letters,
-    /// digits, `-`, `_` and `.`. A template's id is made from its
-    /// arguments, so a tool made with one namespace is another tool
-    /// than one made with another, and the two share no account: each
-    /// lists, signs in, and answers the tokens of its own. Another
-    /// tool that uses this one's accounts is made with the same
-    /// namespace, and so reaches this one and no other.
+    /// A name for the set of accounts this tool keeps: 1 to 64
+    /// letters, digits, `-`, `_` and `.`. Tools made with the same
+    /// namespace keep the same accounts, and tools made with another
+    /// keep none of them. A registry tool that is to use these accounts
+    /// is made with the same namespace.
     #[schemars(length(min = 1, max = 64), pattern(r"^[A-Za-z0-9._-]+$"))]
     pub namespace: String,
 }
