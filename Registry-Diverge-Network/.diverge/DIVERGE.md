@@ -72,7 +72,7 @@ Skip this for an agent that only reads.
 
 ```bash
 diverge run tools templates create '{
-  "image": {"digest": "sha256:81082bcce52afb7c600f35787d576901d1ec6005eb3b2911f98a818cf695d682",
+  "image": {"digest": "sha256:4a139313edb2541c96a4d3f856edcbac610ebf4758eb4c1d53db69cb67e0e64a",
             "references": [{"registry": "registry.diverge.network", "name": "diverge/identity-diverge-network"}]},
   "extra_memory": 0,
   "extra_disk": 0,
