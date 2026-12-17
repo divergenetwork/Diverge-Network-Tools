@@ -19,7 +19,7 @@ what the agent can then do:
   and publishes images. It keeps no account: it acts as the accounts
   of an identity tool made with the same namespace.
 
-Both are built for Diverge 1.0.4.
+Both are built for Diverge 1.0.6.
 
 What follows is for building tools that use these, and for releasing
 them.
