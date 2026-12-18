@@ -13,7 +13,7 @@ repository = "https://github.com/divergenetwork/Diverge-Network-Tools"
 [workspace.dependencies]
 # The Diverge SDK, from crates.io. One exact version, for every member:
 # it is the version of Diverge their images are built for.
-diverge-sdk = { version = "1.0.6" }
+diverge-sdk = { version = "1.0.7" }
 axum = { version = "0.8.9" }
 rmcp = { version = "3.11.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
 schemars = { version = "1.2.3" }
