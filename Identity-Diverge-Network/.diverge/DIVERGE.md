@@ -87,7 +87,9 @@ An agent sees each tool as `identity-diverge-network_<name>`.
   whomever the agent names or to everyone it may ask, with the page to
   open and the code to enter. You see it in the Diverge viewer, or
   wherever you listen for requests. The code is good for about
-  fifteen minutes at GitHub and thirty at Google.
+  fifteen minutes at GitHub and thirty at Google. The request takes no
+  answer: signing in is the answer, and the request stays until you
+  have signed in or the code runs out.
 - **Whoever enters the code signs in their own account.** The request
   names no account.
 - **A username is permanent.** It is the first part of every identity
