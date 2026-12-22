@@ -61,7 +61,7 @@ pub async fn publish(state: &Shared, parameters: Publish) -> Result<Value, Strin
     }
     let credential = auth::of(state, parameters.account.as_deref().unwrap_or(&parameters.namespace)).await?;
     let reference = Reference { registry: HOST.to_string(), name: format!("{}/{}", parameters.namespace, parameters.repository) };
-    let request = Request { images: parameters.images, reference, tags: parameters.tags, credential: Some(Credential { username: credential.issuer, password: credential.token }), provider: parameters.provider, relay: None };
+    let request = Request { images: parameters.images, reference, tags: parameters.tags, credential: Some(Credential { username: credential.issuer, password: credential.token }), provider: parameters.provider, relay: None, via: None };
     let request = &request;
     let mut answers = state.daemon.open(&state.client, "the publish", |handle| async move { execute(&handle, request).await }).await?;
     loop {

@@ -86,7 +86,7 @@ An agent sees each tool as `identity-diverge-network_<name>`.
 - **Adding an account takes a person.** The tool puts a request, to
   whomever the agent names or to everyone it may ask, with the page to
   open and the code to enter. You see it in the Diverge viewer, or
-  wherever you listen for requests. The code is good for about
+  with `diverge run requests list`. The code is good for about
   fifteen minutes at GitHub and thirty at Google. The request takes no
   answer: signing in is the answer, and the request stays until you
   have signed in or the code runs out.

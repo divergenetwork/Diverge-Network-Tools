@@ -178,7 +178,7 @@ pub async fn of(state: &Shared, account: &str) -> Result<Credential, String> {
 /// request to its API, through the daemon.
 async fn asked(state: &Shared, account: &str, path: String) -> Result<Credential, String> {
     // Rule 2.
-    let request = &Request { tool: Tool { template: identity_id()?.to_string(), owner: Owner::Template }, head: Head { method: "GET".to_string(), path, headers: Vec::new() }, relay: None };
+    let request = &Request { tool: Tool { template: identity_id()?.to_string(), owner: Owner::Template }, head: Head { method: "GET".to_string(), path, headers: Vec::new() }, relay: None, via: None };
     let (mut answers, api) = state.daemon.open(&state.client, "the identity tool", |handle| async move { execute(&handle, request).await }).await?;
     // The request has no body.
     api.end().await.map_err(|error| format!("the identity tool could not be asked: {error}"))?;

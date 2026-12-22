@@ -88,7 +88,7 @@ async fn made(answers: &mut (impl futures_util::Stream<Item = Result<Answer, imp
     loop {
         return match answers.next().await {
             Some(Ok(Answer::Created(_))) => Ok(()),
-            Some(Ok(Answer::Delivered(_) | Answer::Responded(_))) => continue,
+            Some(Ok(Answer::Responded(_))) => continue,
             Some(Ok(Answer::NoRecipient)) => Err("the request to sign in would go to nobody: none of the recipients named exists and may be asked".to_string()),
             Some(Ok(Answer::Forbidden)) => Err("the daemon does not let the tool put a request to anyone".to_string()),
             Some(Ok(Answer::Error(error))) => Err(error.0.to_string()),
@@ -130,7 +130,7 @@ pub async fn add(state: &Shared, parameters: Add) -> Result<Value, String> {
     let seconds = parameters.timeout_seconds.map_or(device.expires_in, |asked| asked.min(device.expires_in));
     // Rule 2.
     let text = asked(parameters.issuer, &device.verification_uri, device.verification_uri_complete.as_deref(), &device.user_code, device.expires_in / 60);
-    let request = Request { request: vec![ContentBlock::text(text)], to: parameters.recipients.map_or(To::All, To::Only), respondable: false, relay: None };
+    let request = Request { request: vec![ContentBlock::text(text)], to: parameters.recipients.map_or(To::All, To::Only), respondable: false, relay: None, via: None };
     let request = &request;
     let (mut answers, withdraw) = state.daemon.open(&state.client, "the request to sign in", |handle| async move { execute(&handle, request).await }).await?;
     made(&mut answers).await?;
@@ -149,9 +149,8 @@ pub async fn add(state: &Shared, parameters: Add) -> Result<Value, String> {
                     error => format!("the sign-in at {title} failed: {error}"),
                 }),
                 () = &mut timeout => break Err(format!("nobody signed in at {title} within {seconds} seconds")),
-                // Deliveries, and an answer, which ends the request
-                // and not the wait.
-                answer = answers.next(), if open => open = matches!(answer, Some(Ok(Answer::Created(_) | Answer::Delivered(_)))),
+                // An answer, which ends the request and not the wait.
+                answer = answers.next(), if open => open = matches!(answer, Some(Ok(Answer::Created(_)))),
             }
         }
     }
