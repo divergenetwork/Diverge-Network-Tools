@@ -73,7 +73,7 @@ pub async fn add(state: &Shared, parameters: Add) -> Result<Value, String> {
     // Rule 2.
     let token = state.store.token(&state.client, &state.http, issuer, id, issuer.presents).await?;
     // Rule 3.
-    let request = Request { issuer: ISSUER.to_string(), subject: subject.clone(), client_id: CLIENT_ID.to_string(), scope: None, resource: None, relay: None, via: None };
+    let request = Request { issuer: ISSUER.to_string(), subject: subject.clone(), client_id: CLIENT_ID.to_string(), scope: None, resource: None, relay: None };
     let request = &request;
     let (mut answers, _login) = state.daemon.open(&state.client, "the login", |handle| async move { execute(&handle, request).await }).await?;
     // Rules 4 and 5.

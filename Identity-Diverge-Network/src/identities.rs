@@ -122,7 +122,7 @@ async fn account(state: &Shared, named: &str) -> Result<(&'static Issuer, String
 /// The subjects of `identity.diverge.network` that are signed in on
 /// the daemon's host, as the daemon lists them.
 async fn on_daemon(state: &Shared) -> Result<Vec<String>, String> {
-    let request = &Request { filter: Filter { issuers: vec![ISSUER.to_string()], ..Filter::default() }, relay: None, via: None };
+    let request = &Request { filter: Filter { issuers: vec![ISSUER.to_string()], ..Filter::default() }, relay: None };
     // A list changes nothing, so one that did not answer is asked again.
     match state.daemon.open(&state.client, "its identities", |handle| async move { execute(&handle, request).await }).await? {
         Answer::Listed(identities) => Ok(identities.into_iter().filter(|identity| identity.issuer == ISSUER).map(|identity| identity.subject).collect()),
