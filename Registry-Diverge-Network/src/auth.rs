@@ -49,7 +49,7 @@ use crate::state::Shared;
 /// The identity tool's image, Identity-Diverge-Network, by its
 /// digest. A release of the identity tool this tool is to ask is a
 /// new digest here, and a release of this tool. Version 1.0.4.
-pub const IDENTITY_DIGEST: &str = "sha256:6f1123b52d32c2db810d354eb9c1894de15a927852fe55a69270e824d4013ffb";
+pub const IDENTITY_DIGEST: &str = "sha256:d3675b28641b00235c0c15156c91fe78c1b963e00ced308916cec4cc599219d0";
 
 /// Where the identity tool's image is fetched from. It is no part of
 /// the template's id: a reference says where the bytes are, not what
