@@ -13,7 +13,7 @@ what the agent can then do:
 
 - [Identity-Diverge-Network](Identity-Diverge-Network/.diverge/DIVERGE.md)
   keeps GitHub and Google accounts, each signed in by a person it
-  asks, and with one signs identities in on the daemon's host.
+  asks, and with one signs identities in on the civilization's host.
 - [Registry-Diverge-Network](Registry-Diverge-Network/.diverge/DIVERGE.md)
   reads what the registry holds, manages what an account owns there,
   and publishes images. It keeps no account: it acts as the accounts
@@ -29,7 +29,7 @@ them.
 For another tool that works for an account at
 `identity.diverge.network` or at the registry, as the registry tool
 does: the accounts there are, and an account's token. It is reached
-over the calling tool's own connection to the daemon, which must let
+over the calling tool's own connection to the civilization, which must let
 it use `api` over the identity tool.
 
 ```text
@@ -67,7 +67,7 @@ Both answer the same:
 
 | status | meaning |
 |---|---|
-| `403` | the request carries no caller the daemon named, or is the public's |
+| `403` | the request carries no caller the civilization named, or is the public's |
 | `404` | no such account is kept |
 | `409` | the account is signed out at its issuer |
 | `502` | the database, or the issuer, could not be asked |

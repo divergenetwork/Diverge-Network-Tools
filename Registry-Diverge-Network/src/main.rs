@@ -2,7 +2,7 @@
 //! `registry.diverge.network`, for agents.
 //!
 //! It reads what the registry holds, changes what an account owns
-//! there, and publishes images to it from the daemon's Stores.
+//! there, and publishes images to it from the civilization's Stores.
 //!
 //! The program is an HTTP server on the container's loopback, at the
 //! port [`diverge_sdk::container_proxy::inside::port()`] names, and
@@ -20,12 +20,12 @@
 //! # Nothing of the proxy's before it is needed
 //!
 //! The proxy may not be up until a request comes. So nothing here
-//! touches it at registration: the database and the daemon are reached
+//! touches it at registration: the database and the civilization are reached
 //! on first use.
 
 mod arguments;
 mod auth;
-mod daemon;
+mod civilization;
 mod mcp;
 mod publish;
 mod register;

@@ -4,7 +4,7 @@
 //!
 //! It keeps accounts: GitHub and Google accounts, each signed in by
 //! a person the tool asks. With one, it sets the account's username
-//! and signs its identities in on the daemon's host.
+//! and signs its identities in on the civilization's host.
 //!
 //! The program is an HTTP server on the container's loopback, at the
 //! port [`diverge_sdk::container_proxy::inside::port()`] names, and
@@ -23,12 +23,12 @@
 //! # Nothing of the proxy's before it is needed
 //!
 //! The proxy may not be up until a request comes. So nothing here
-//! touches it at registration: the database and the daemon are reached
+//! touches it at registration: the database and the civilization are reached
 //! on first use.
 
 mod api;
 mod arguments;
-mod daemon;
+mod civilization;
 mod identities;
 mod identity;
 mod mcp;

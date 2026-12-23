@@ -4,7 +4,7 @@
 //! An account's token is what proves the account to
 //! `identity.diverge.network` and to `registry.diverge.network`. A
 //! tool that works for an account there, and is not this one, has it
-//! from here: over its own connection to the daemon, which says who
+//! from here: over its own connection to the civilization, which says who
 //! is asking.
 //!
 //! The rules:
@@ -25,7 +25,7 @@
 //!      token until then, and asks again for the next.
 //!    - `issuer` is what the token is presented with: `github` or
 //!      `google`.
-//! 4. Every request carries its caller, stamped by the daemon. One
+//! 4. Every request carries its caller, stamped by the civilization. One
 //!    with none, and the public, is `403`: a token is never
 //!    published.
 //! 5. An account that is not kept is `404`; one signed out at its
@@ -135,7 +135,7 @@ async fn of_username(State(state): State<Shared>, headers: HeaderMap, Path(usern
 mod tests {
     use super::*;
 
-    /// Headers stamped with `caller`, as the daemon stamps a request.
+    /// Headers stamped with `caller`, as the civilization stamps a request.
     fn stamped(caller: &str) -> HeaderMap {
         let mut headers = HeaderMap::new();
         headers.insert(diverge_sdk::shared::mcp::KEY, caller.parse().expect("a header's value"));
@@ -143,7 +143,7 @@ mod tests {
     }
 
     #[test]
-    fn a_token_is_answered_to_a_caller_the_daemon_names_and_never_to_the_public() {
+    fn a_token_is_answered_to_a_caller_the_civilization_names_and_never_to_the_public() {
         assert!(admitted(&HeaderMap::new()).is_err());
         assert!(admitted(&stamped("not json")).is_err());
         assert!(admitted(&stamped(r#"{"kind":"client","identity":{"issuer":"https://identity.diverge.network","subject":"ronald.admin"},"scope":"x"}"#)).is_ok());

@@ -4,7 +4,7 @@
 //! The registry takes an account's own token, the GitHub or Google
 //! sign-in that `identity.diverge.network` knows it by. This tool
 //! keeps no account. The identity tool does, and answers a token for
-//! one over its API, which this tool reaches through the daemon, as
+//! one over its API, which this tool reaches through the civilization, as
 //! itself.
 //!
 //! The rules:
@@ -31,10 +31,10 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use diverge_sdk::daemon::endpoints::tools::api::client::execute::execute;
-use diverge_sdk::daemon::endpoints::tools::api::client::request::Frame as Request;
-use diverge_sdk::daemon::endpoints::tools::api::server::response::Frame as Answer;
-use diverge_sdk::daemon::reference::{Owner, Tool};
+use diverge_sdk::civilization::endpoints::tools::api::client::execute::execute;
+use diverge_sdk::civilization::endpoints::tools::api::client::request::Frame as Request;
+use diverge_sdk::civilization::endpoints::tools::api::server::response::Frame as Answer;
+use diverge_sdk::civilization::reference::{Owner, Tool};
 use diverge_sdk::shared::canonical;
 use diverge_sdk::shared::containers::api::request::Head;
 use diverge_sdk::shared::containers::dependencies::Template;
@@ -75,10 +75,10 @@ pub fn identity(namespace: &str) -> Template {
     }
 }
 
-/// The identity tool of `namespace`, as the daemon names it: the id
+/// The identity tool of `namespace`, as the civilization names it: the id
 /// of [`identity`], which is the lowercase hexadecimal SHA-256 of the
 /// template's canonical bytes, its image's references left out.
-/// Computed as the daemon computes it.
+/// Computed as the civilization computes it.
 pub fn identity_id_of(namespace: &str) -> String {
     // A template of strings and numbers always serializes.
     let bytes = canonical::bytes(&identity(namespace).hashed()).unwrap_or_default();
@@ -175,11 +175,11 @@ pub async fn of(state: &Shared, account: &str) -> Result<Credential, String> {
 }
 
 /// The credential of `account`, asked of the identity tool: one
-/// request to its API, through the daemon.
+/// request to its API, through the civilization.
 async fn asked(state: &Shared, account: &str, path: String) -> Result<Credential, String> {
     // Rule 2.
     let request = &Request { tool: Tool { template: identity_id()?.to_string(), owner: Owner::Template }, head: Head { method: "GET".to_string(), path, headers: Vec::new() }, relay: None };
-    let (mut answers, api) = state.daemon.open(&state.client, "the identity tool", |handle| async move { execute(&handle, request).await }).await?;
+    let (mut answers, api) = state.civilization.open(&state.client, "the identity tool", |handle| async move { execute(&handle, request).await }).await?;
     // The request has no body.
     api.end().await.map_err(|error| format!("the identity tool could not be asked: {error}"))?;
     let (mut status, mut body) = (None, Vec::new());
@@ -187,9 +187,9 @@ async fn asked(state: &Shared, account: &str, path: String) -> Result<Credential
         match answer.map_err(|error| format!("the identity tool's answer did not arrive: {error}"))? {
             Answer::Head(head) => status = Some(head.status),
             Answer::Body(bytes) => body.extend_from_slice(&bytes),
-            Answer::NotFound => return Err(format!("the daemon has no identity tool to ask for the credential of the account {account}: some agent must have it, from the template this tool's document gives, and none has")),
-            Answer::Forbidden => return Err("the daemon does not let this tool use the identity tool's API".to_string()),
-            Answer::NoApi => return Err("the tool the daemon has under the identity tool's template serves no API".to_string()),
+            Answer::NotFound => return Err(format!("the civilization has no identity tool to ask for the credential of the account {account}: some agent must have it, from the template this tool's document gives, and none has")),
+            Answer::Forbidden => return Err("the civilization does not let this tool use the identity tool's API".to_string()),
+            Answer::NoApi => return Err("the tool the civilization has under the identity tool's template serves no API".to_string()),
             Answer::Error(error) => return Err(format!("the identity tool could not be asked: {}", error.0)),
         }
     }
@@ -228,7 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn the_identity_tool_is_named_as_the_daemon_names_it() {
+    fn the_identity_tool_is_named_as_the_civilization_names_it() {
         // The template, as it is hashed: no reference, and no member that is absent.
         let hashed = String::from_utf8(canonical::bytes(&identity("my-team").hashed()).expect("the template serializes")).expect("JSON is text");
         assert_eq!(hashed, format!(r#"{{"arguments":{{"namespace":"my-team"}},"extra_disk":0,"extra_memory":0,"image":{{"digest":"{IDENTITY_DIGEST}"}}}}"#));

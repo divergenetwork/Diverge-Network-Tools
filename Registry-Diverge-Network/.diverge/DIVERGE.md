@@ -111,7 +111,7 @@ An agent sees each tool as `registry-diverge-network_<name>`.
 | `delete_manifest` | removes an image, with the tags that name it |
 | `set_diverge_version` | states the version of Diverge an image is built for |
 | `list_publishers`, `add_publisher`, `remove_publisher` | which GitHub repositories' workflows may push to a repository |
-| `publish_image` | publishes images from the daemon's providers to a repository |
+| `publish_image` | publishes images from the civilization's providers to a repository |
 
 | stars | |
 |---|---|
@@ -129,7 +129,7 @@ An agent sees each tool as `registry-diverge-network_<name>`.
 
 - **Use the API of the identity tool of its namespace**, and no other
   tool's. That is how it acts as an account.
-- **Publish images** from any provider the daemon has.
+- **Publish images** from any provider the civilization has.
 
 An agent with this tool can do at the registry whatever the accounts
 of its namespace can: make and delete repositories, publish images,
@@ -144,7 +144,7 @@ and is never shown to the agent.
 
 | what the agent is told | why | what to do |
 |---|---|---|
-| "the daemon has no identity tool to ask" | No agent has the identity tool from the template in step 2 | Do step 2, exactly as written, with the same namespace |
+| "the civilization has no identity tool to ask" | No agent has the identity tool from the template in step 2 | Do step 2, exactly as written, with the same namespace |
 | "the identity tool has no credential for the account" | That account is not signed in at the identity tool, or was signed out | Have an agent with the identity tool add the account |
 | The registry refuses a change | The account does not own that namespace | Act as the account whose username the namespace is |
 

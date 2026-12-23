@@ -13,7 +13,7 @@ repository = "https://github.com/divergenetwork/Diverge-Network-Tools"
 [workspace.dependencies]
 # The Diverge SDK, from crates.io. One exact version, for every member:
 # it is the version of Diverge their images are built for.
-diverge-sdk = { version = "1.0.9" }
+diverge-sdk = { version = "1.1.0" }
 axum = { version = "0.8.9" }
 rmcp = { version = "3.16.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
 schemars = { version = "1.2.3" }
@@ -22,7 +22,7 @@ serde_json = { version = "1.0.154", features = ["preserve_order"] }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres"] }
 reqwest = { version = "0.13", default-features = false, features = ["charset", "http2", "rustls", "json"] }
 base64 = { version = "0.22.1" }
-# The id of a dependency template: the hash the daemon names it by.
+# The id of a dependency template: the hash the civilization names it by.
 sha2 = { version = "=0.11.1" }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 tokio = { version = "1.54.1", default-features = false, features = ["net", "rt-multi-thread"] }

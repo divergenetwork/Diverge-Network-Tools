@@ -128,8 +128,8 @@ pub fn all() -> Vec<Tool> {
         ),
         tool::<publish::Publish>(
             "publish_image",
-            "Publish images to a repository, from the daemon's Stores: `images`, each by its `digest` with the `platforms` taken of it where not all, and the `tags` to put on the result. One image with all its platforms is published as it is; several are merged into one multi-platform image, whose digest is new. \
-             The daemon gathers the images from wherever they are and has a provider push them: `provider` names one, and the daemon picks where it is absent. The repository is there already. Answers `published`: the `digest`, which a template names, the `reference`, the `tags` and the `provider`. \
+            "Publish images to a repository, from the civilization's Stores: `images`, each by its `digest` with the `platforms` taken of it where not all, and the `tags` to put on the result. One image with all its platforms is published as it is; several are merged into one multi-platform image, whose digest is new. \
+             The civilization gathers the images from wherever they are and has a provider push them: `provider` names one, and the civilization picks where it is absent. The repository is there already. Answers `published`: the `digest`, which a template names, the `reference`, the `tags` and the `provider`. \
              It is done as the account whose username `namespace` is, or as `account` where one is named.",
         ),
         tool::<tools::Star>(

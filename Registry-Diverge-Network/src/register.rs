@@ -1,5 +1,5 @@
 //! `POST /register`: the registration, once, and what the tool asks of
-//! the daemon.
+//! the civilization.
 
 use std::sync::OnceLock;
 
@@ -15,14 +15,14 @@ use crate::arguments::Arguments;
 /// The one registration.
 static REGISTERED: OnceLock<Request> = OnceLock::new();
 
-/// What the tool asks of the daemon, and nothing else:
+/// What the tool asks of the civilization, and nothing else:
 ///
 /// 1. **To use the API of the identity tool of its own namespace**,
 ///    and no other tool's: that is where it has an account's
 ///    credential from. An identity tool of another namespace is
 ///    another tool, which this one neither asks for nor reaches. See
 ///    [`auth`](crate::auth).
-/// 2. **To publish images**, from whichever provider the daemon picks
+/// 2. **To publish images**, from whichever provider the civilization picks
 ///    or the caller names, which is what `publish_image` does.
 ///
 /// Everything else it does is asked of the registry itself.

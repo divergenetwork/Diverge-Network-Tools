@@ -93,14 +93,14 @@ pub fn all() -> Vec<Tool> {
         ),
         tool::<identities::List>(
             "list_identities",
-            "The identities an account owns at identity.diverge.network, as `identities`, sorted by `name`: each with `subject`, which is `<username>.<name>`; `name`; `refresh_tokens`, in how many places it is signed in; and `on_daemon`, whether the daemon's host is one of them. \
+            "The identities an account owns at identity.diverge.network, as `identities`, sorted by `name`: each with `subject`, which is `<username>.<name>`; `name`; `refresh_tokens`, in how many places it is signed in; and `on_civilization`, whether the civilization's host is one of them. \
              `account` is the account, as `list_accounts` names it. Only an identity signed in somewhere is listed: one with no sign-in left is gone until it is signed in again. \
              `count` is how many to answer at most, 50 where absent. `more_after` says there are more: ask again with `after` the last `name` answered. `before` asks for the page that ends just before one. \
              An account with no username owns none.",
         ),
         tool::<identity::Add>(
             "add_identity",
-            "Add an identity to the daemon: sign a subject of identity.diverge.network in on the daemon's host, as one of this tool's accounts, and wait for it. \
+            "Add an identity to the civilization: sign a subject of identity.diverge.network in on the civilization's host, as one of this tool's accounts, and wait for it. \
              `account` is the account, as `list_accounts` names it, and `name` is the identity's name: the identity is `<username>.<name>`, where the username is the account's. \
              A name never used before begins a new identity; one used before signs the same identity in again. Nobody enters a code: the tool approves the login itself, as the account. \
              Answers the identity: `issuer` and `subject`. An account that has set no username owns no identity, and is refused.",
@@ -114,7 +114,7 @@ pub fn all() -> Vec<Tool> {
         tool::<identities::Delete>(
             "delete_refresh_token",
             "End one sign-in of an identity: delete the refresh token `id`, as `list_refresh_tokens` gives it, of the identity `name` of `account`. Answers `deleted`, false where the identity has no such refresh token. \
-             Whatever holds that sign-in gets no new token, and stops working as the identity within minutes: on the daemon's host, that is the daemon's own use of it. It cannot be undone: the identity is signed in again, with `add_identity` for the daemon's host. \
+             Whatever holds that sign-in gets no new token, and stops working as the identity within minutes: on the civilization's host, that is the civilization's own use of it. It cannot be undone: the identity is signed in again, with `add_identity` for the civilization's host. \
              An identity whose last refresh token is deleted is gone until it is signed in again.",
         ),
     ]

@@ -1,5 +1,5 @@
 //! `POST /register`: the registration, once, and what the tool asks of
-//! the daemon.
+//! the civilization.
 
 use std::sync::OnceLock;
 
@@ -15,17 +15,17 @@ use crate::arguments::Arguments;
 /// The one registration.
 static REGISTERED: OnceLock<Request> = OnceLock::new();
 
-/// What the tool asks of the daemon, and nothing else:
+/// What the tool asks of the civilization, and nothing else:
 ///
 /// 1. **To put a request to anyone.** An account is signed in by a
 ///    person, at its issuer's own page. The tool asks for that by a
 ///    request, which gives the page and the code, to whoever the
 ///    caller names: an account, an agent or a tool, or all of them.
 ///    Each of the three kinds has its own grant.
-/// 2. **To sign an identity in on the daemon's host.** Two grants: the
+/// 2. **To sign an identity in on the civilization's host.** Two grants: the
 ///    login that makes, of an identity that is not on the host yet,
 ///    and the login that replaces, of one that is.
-/// 3. **To list the identities on the daemon's host**, so that
+/// 3. **To list the identities on the civilization's host**, so that
 ///    `list_identities` can say which of an account's are there.
 fn permissions() -> Vec<Grant> {
     vec![
@@ -47,7 +47,7 @@ fn permissions() -> Vec<Grant> {
 ///    tools.
 ///
 /// Nothing of the proxy's is touched here: the database and the
-/// daemon are reached on first use.
+/// civilization are reached on first use.
 pub async fn register(Json(request): Json<Request>) -> Result<(StatusCode, Json<Response>), (StatusCode, Json<Value>)> {
     // Rule 1.
     serde_json::from_value::<Arguments>(request.arguments.clone()).map_err(|error| error.to_string()).and_then(|arguments| arguments.refused().map_or(Ok(arguments), Err)).map_err(|error| (StatusCode::BAD_REQUEST, Json(json!({ "kind": "arguments", "error": error }))))?;

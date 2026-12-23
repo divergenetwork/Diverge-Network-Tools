@@ -36,8 +36,8 @@ Lets an agent manage accounts and identities at
 
 It keeps **accounts**: GitHub and Google accounts, each signed in by a
 person the tool asks. With an account it adds **identities** to the
-daemon: subjects of `identity.diverge.network`, signed in on the
-daemon's host, which the daemon and what it runs can then be.
+civilization: subjects of `identity.diverge.network`, signed in on the
+civilization's host, which the civilization and what it runs can then be.
 
 ## Before you start
 
@@ -78,8 +78,8 @@ An agent sees each tool as `identity-diverge-network_<name>`.
 | `add_account` | has a person sign a GitHub or a Google account in, and keeps it |
 | `remove_account` | forgets an account |
 | `set_account_username` | sets an account's username, once and for good |
-| `list_identities` | the identities an account owns, and whether each is on the daemon |
-| `add_identity` | signs an identity of an account's in on the daemon's host |
+| `list_identities` | the identities an account owns, and whether each is on the civilization |
+| `add_identity` | signs an identity of an account's in on the civilization's host |
 | `list_refresh_tokens` | where one identity is signed in |
 | `delete_refresh_token` | ends one sign-in of an identity |
 
@@ -98,8 +98,8 @@ An agent sees each tool as `identity-diverge-network_<name>`.
   say which one you want before it does.
 - **Adding an identity takes nobody.** The tool approves it as the
   account. The identity is `<username>.<name>`.
-- **Ending a sign-in can sign the daemon out.** An identity's sign-in
-  on the daemon's host is the daemon's own use of it. It cannot be
+- **Ending a sign-in can sign the civilization out.** An identity's sign-in
+  on the civilization's host is the civilization's own use of it. It cannot be
   undone: the identity is added again.
 - **No tool shows a token.**
 
@@ -107,14 +107,14 @@ An agent sees each tool as `identity-diverge-network_<name>`.
 
 - **Put a request to any account, agent or tool**, which is how it
   asks a person to sign in.
-- **Sign identities in on the daemon's host**, new ones and ones
+- **Sign identities in on the civilization's host**, new ones and ones
   already there, and **list them**.
 
 It has an API, which answers an account's token to another tool. The
 registry tool, Registry-Diverge-Network, uses it by itself, and there
 is nothing in it for you to call.
 
-**A token is the account.** Whoever the daemon lets use this tool's API
+**A token is the account.** Whoever the civilization lets use this tool's API
 can act as every account it keeps, at `identity.diverge.network` and
 at the registry. Grant `api` over this tool narrowly. A request
 through a public URL is always refused.

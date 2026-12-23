@@ -11,9 +11,9 @@
 //! Every ask here is made as the account: its issuer's token as the
 //! bearer, and its issuer named in a header.
 
-use diverge_sdk::daemon::endpoints::identities::list::client::execute::execute;
-use diverge_sdk::daemon::endpoints::identities::list::client::request::{Filter, Frame as Request};
-use diverge_sdk::daemon::endpoints::identities::list::server::response::Frame as Answer;
+use diverge_sdk::civilization::endpoints::identities::list::client::execute::execute;
+use diverge_sdk::civilization::endpoints::identities::list::client::request::{Filter, Frame as Request};
+use diverge_sdk::civilization::endpoints::identities::list::server::response::Frame as Answer;
 use diverge_sdk::identity_diverge_network::{self, ISSUER, ISSUER_HEADER, Issuer, RefreshToken, SERVICE, Subject};
 use reqwest::Method;
 use serde::Deserialize;
@@ -120,23 +120,23 @@ async fn account(state: &Shared, named: &str) -> Result<(&'static Issuer, String
 }
 
 /// The subjects of `identity.diverge.network` that are signed in on
-/// the daemon's host, as the daemon lists them.
-async fn on_daemon(state: &Shared) -> Result<Vec<String>, String> {
+/// the civilization's host, as the civilization lists them.
+async fn on_civilization(state: &Shared) -> Result<Vec<String>, String> {
     let request = &Request { filter: Filter { issuers: vec![ISSUER.to_string()], ..Filter::default() }, relay: None };
     // A list changes nothing, so one that did not answer is asked again.
-    match state.daemon.open(&state.client, "its identities", |handle| async move { execute(&handle, request).await }).await? {
+    match state.civilization.open(&state.client, "its identities", |handle| async move { execute(&handle, request).await }).await? {
         Answer::Listed(identities) => Ok(identities.into_iter().filter(|identity| identity.issuer == ISSUER).map(|identity| identity.subject).collect()),
-        Answer::Forbidden => Err("the daemon does not let the tool list the identities on its host".to_string()),
+        Answer::Forbidden => Err("the civilization does not let the tool list the identities on its host".to_string()),
         Answer::Error(error) => Err(error.0.to_string()),
     }
 }
 
 /// One identity, as the list answers it: `subject`, the whole of it;
 /// `name`, its second part; `refresh_tokens`, in how many places it is
-/// signed in; and `on_daemon`, whether one of those is the daemon's
+/// signed in; and `on_civilization`, whether one of those is the civilization's
 /// host.
-fn entry(subject: &Subject, on_daemon: &[String]) -> Value {
-    json!({ "subject": subject.subject, "name": subject.name, "refresh_tokens": subject.refresh_tokens, "on_daemon": on_daemon.contains(&subject.subject) })
+fn entry(subject: &Subject, on_civilization: &[String]) -> Value {
+    json!({ "subject": subject.subject, "name": subject.name, "refresh_tokens": subject.refresh_tokens, "on_civilization": on_civilization.contains(&subject.subject) })
 }
 
 /// `list_identities`: a page of the account's identities, sorted by
@@ -146,17 +146,17 @@ fn entry(subject: &Subject, on_daemon: &[String]) -> Value {
 ///
 /// 1. **What is listed is what is signed in somewhere.** An identity
 ///    with no sign-in left is not there to list.
-/// 2. **`on_daemon` is the daemon's word**: whether the subject is
-///    among the identities signed in on the daemon's host. The two
+/// 2. **`on_civilization` is the civilization's word**: whether the subject is
+///    among the identities signed in on the civilization's host. The two
 ///    are asked at once, and the list is answered only when both
 ///    have answered: an identity is never said to be absent from a
-///    daemon that was not asked.
+///    civilization that was not asked.
 /// 3. **An account with no username owns none.** Its list is empty.
 pub async fn list(state: &Shared, parameters: List) -> Result<Value, String> {
     let (issuer, token) = account(state, &parameters.account).await?;
     // Rule 2.
-    let (answered, on_daemon) = tokio::join!(ask(&state.http, issuer, &token, Method::GET, &["subjects"]), on_daemon(state));
-    let (answered, on_daemon) = (answered?, on_daemon?);
+    let (answered, on_civilization) = tokio::join!(ask(&state.http, issuer, &token, Method::GET, &["subjects"]), on_civilization(state));
+    let (answered, on_civilization) = (answered?, on_civilization?);
     if answered.status != 200 {
         return Err(refused(&answered));
     }
@@ -168,7 +168,7 @@ pub async fn list(state: &Shared, parameters: List) -> Result<Value, String> {
     subjects.sort_by(|a, b| a.name.cmp(&b.name));
     let asked = Asked { after: parameters.after.as_deref(), before: parameters.before.as_deref(), count: parameters.count };
     let (subjects, more_before, more_after) = page::cut(subjects, asked, |sorted, cursor| page::by_key(sorted, cursor, |subject| &subject.name))?;
-    Ok(page::answered("identities", subjects.iter().map(|subject| entry(subject, &on_daemon)).collect(), more_before, more_after))
+    Ok(page::answered("identities", subjects.iter().map(|subject| entry(subject, &on_civilization)).collect(), more_before, more_after))
 }
 
 /// `list_refresh_tokens`: a page of where one identity is signed in,
@@ -228,11 +228,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_identity_says_whether_it_is_on_the_daemon() {
+    fn an_identity_says_whether_it_is_on_the_civilization() {
         let subject = |name: &str, refresh_tokens| Subject { subject: format!("ronald.{name}"), name: name.to_string(), refresh_tokens };
-        let on_daemon = vec!["ronald.daemon".to_string()];
-        assert_eq!(entry(&subject("daemon", 2), &on_daemon), json!({ "subject": "ronald.daemon", "name": "daemon", "refresh_tokens": 2, "on_daemon": true }));
-        assert_eq!(entry(&subject("laptop", 1), &on_daemon), json!({ "subject": "ronald.laptop", "name": "laptop", "refresh_tokens": 1, "on_daemon": false }));
+        let on_civilization = vec!["ronald.civilization".to_string()];
+        assert_eq!(entry(&subject("civilization", 2), &on_civilization), json!({ "subject": "ronald.civilization", "name": "civilization", "refresh_tokens": 2, "on_civilization": true }));
+        assert_eq!(entry(&subject("laptop", 1), &on_civilization), json!({ "subject": "ronald.laptop", "name": "laptop", "refresh_tokens": 1, "on_civilization": false }));
     }
 
     #[test]
@@ -246,7 +246,7 @@ mod tests {
 
     #[test]
     fn a_refresh_token_is_answered_whole_and_no_token_is() {
-        let token: RefreshToken = serde_json::from_value(json!({ "id": "r1", "created": 5, "ip": "203.0.113.7", "user_agent": "diverge-daemon/1.0.3", "last_used": 9, "last_ip": "203.0.113.7" })).expect("a refresh token");
+        let token: RefreshToken = serde_json::from_value(json!({ "id": "r1", "created": 5, "ip": "203.0.113.7", "user_agent": "diverge-civilization/1.0.3", "last_used": 9, "last_ip": "203.0.113.7" })).expect("a refresh token");
         assert_eq!(serde_json::to_value(&token).expect("JSON")["id"], "r1");
     }
 
@@ -254,8 +254,8 @@ mod tests {
     fn the_parameters_are_read() {
         assert!(serde_json::from_value::<List>(json!({ "account": "github.12345" })).is_ok());
         assert!(serde_json::from_value::<List>(json!({})).is_err());
-        assert!(serde_json::from_value::<Tokens>(json!({ "account": "github.12345", "name": "daemon" })).is_ok());
-        assert!(serde_json::from_value::<Delete>(json!({ "account": "github.12345", "name": "daemon", "id": "r1" })).is_ok());
-        assert!(serde_json::from_value::<Delete>(json!({ "account": "github.12345", "name": "daemon" })).is_err());
+        assert!(serde_json::from_value::<Tokens>(json!({ "account": "github.12345", "name": "civilization" })).is_ok());
+        assert!(serde_json::from_value::<Delete>(json!({ "account": "github.12345", "name": "civilization", "id": "r1" })).is_ok());
+        assert!(serde_json::from_value::<Delete>(json!({ "account": "github.12345", "name": "civilization" })).is_err());
     }
 }
