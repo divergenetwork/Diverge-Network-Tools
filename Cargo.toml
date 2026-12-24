@@ -6,7 +6,7 @@ members = ["Identity-Diverge-Network", "Registry-Diverge-Network"]
 
 [workspace.package]
 edition = "2024"
-authors = ["Ronald Lewis Riggles III"]
+authors = ["Objective Artificial Intelligence, Inc."]
 license = "MIT"
 repository = "https://github.com/divergenetwork/Diverge-Network-Tools"
 
