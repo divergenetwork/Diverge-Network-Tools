@@ -109,7 +109,7 @@ An agent sees each tool as `registry-diverge-network_<name>`.
 | `delete_repository` | deletes one, for good |
 | `delete_tag` | removes a tag; the image it named stays |
 | `delete_manifest` | removes an image, with the tags that name it |
-| `set_diverge_version` | states the version of Diverge an image is built for |
+| `patch_manifest` | states the version of Diverge an image is built for, the GitHub source it is built from, or both |
 | `list_publishers`, `add_publisher`, `remove_publisher` | which GitHub repositories' workflows may push to a repository |
 | `publish_image` | publishes images from the civilization's providers to a repository |
 

@@ -286,10 +286,22 @@ pub struct Manifest {
     pub account: Option<String>,
 }
 
-/// `set_diverge_version`'s parameters.
+/// The GitHub source an image is built from: a repository, and a
+/// commit of it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GithubSource {
+    /// The GitHub repository, as `owner/name`: a public one.
+    pub repository: String,
+    /// The commit's whole hash, its 40 hexadecimal digits: one the
+    /// repository has.
+    pub commit: String,
+}
+
+/// `patch_manifest`'s parameters.
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Version {
+pub struct PatchManifest {
     /// The namespace: the owning account's username.
     pub namespace: String,
     /// The repository's name there.
@@ -298,10 +310,14 @@ pub struct Version {
     /// multi-platform image's, not one platform's.
     pub digest: String,
     /// The version of Diverge the image is built for, as `1.0.3` is:
-    /// one Diverge has released. `null` clears what is stated. It is
-    /// required either way: leaving it out states nothing.
-    #[serde(deserialize_with = "stated")]
-    pub diverge_version: Option<String>,
+    /// one Diverge has released. `null` clears what is stated; absent,
+    /// it is left as it is.
+    #[serde(default, deserialize_with = "present")]
+    pub diverge_version: Option<Option<String>>,
+    /// The GitHub source the image is built from. `null` clears what is
+    /// stated; absent, it is left as it is.
+    #[serde(default, deserialize_with = "present")]
+    pub github_source: Option<Option<GithubSource>>,
     /// The account to act as: its username, or the account as the
     /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
     /// nobody, which reads what is public; for a change to a
@@ -310,9 +326,10 @@ pub struct Version {
     pub account: Option<String>,
 }
 
-/// A member that must be there, and may be `null`.
-fn stated<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
-    Option::deserialize(deserializer)
+/// A member given, `null` or not: absent is `None`, and `null` is
+/// `Some(None)`.
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> Result<Option<Option<T>>, D::Error> {
+    Option::deserialize(deserializer).map(Some)
 }
 
 /// `add_publisher`'s parameters.
@@ -639,15 +656,50 @@ pub async fn delete_manifest(state: &Shared, parameters: Manifest) -> Result<Val
     remove(state, parameters.account.as_deref(), &parameters.namespace, &parameters.repository, &parameters.digest).await
 }
 
-/// `set_diverge_version`: the version of Diverge an image is built
-/// for, stated or cleared.
-pub async fn version(state: &Shared, parameters: Version) -> Result<Value, String> {
+/// `patch_manifest`: the version of Diverge an image is built for, and
+/// the GitHub source it is built from, each stated, cleared or left as
+/// it is.
+pub async fn patch_manifest(state: &Shared, parameters: PatchManifest) -> Result<Value, String> {
     let (namespace, name) = repository(&parameters.namespace, &parameters.repository)?;
     if !named(&parameters.digest) || !parameters.digest.contains(':') {
         return Err(format!("`digest` is a digest, as `sha256:…` is, and {:?} is not", parameters.digest));
     }
+    let body = patched(&parameters)?;
     let credential = owner(state, parameters.account.as_deref(), namespace).await?;
-    ask(&state.http, Method::PATCH, &["namespaces", namespace, "repositories", name, "manifests", &parameters.digest], &[], Some(&json!({ "diverge_version": parameters.diverge_version })), Some(&credential)).await?.json()
+    ask(&state.http, Method::PATCH, &["namespaces", namespace, "repositories", name, "manifests", &parameters.digest], &[], Some(&body), Some(&credential)).await?.json()
+}
+
+/// What a patch of a manifest sends: each member given, and none that
+/// is not, so that one left out is left as it is.
+fn patched(parameters: &PatchManifest) -> Result<Value, String> {
+    let mut body = serde_json::Map::new();
+    if let Some(version) = &parameters.diverge_version {
+        body.insert("diverge_version".to_string(), json!(version));
+    }
+    if let Some(source) = &parameters.github_source {
+        let source = source.as_ref().map(sourced).transpose()?;
+        body.insert("github_source".to_string(), json!(source));
+    }
+    if body.is_empty() {
+        return Err("give `diverge_version`, `github_source` or both: with neither, nothing is changed".to_string());
+    }
+    Ok(Value::Object(body))
+}
+
+/// A GitHub source as the registry takes it, its commit in lower case,
+/// or why it is refused. Whether GitHub has it is the registry's to ask.
+fn sourced(source: &GithubSource) -> Result<GithubSource, String> {
+    let wrong = || format!("`github_source.repository` is a GitHub repository, as `owner/name`, and {:?} is not one", source.repository);
+    let (account, name) = source.repository.split_once('/').ok_or_else(wrong)?;
+    let account_is = (1..=39).contains(&account.len()) && account.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && !account.starts_with('-') && !account.ends_with('-');
+    let name_is = (1..=100).contains(&name.len()) && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) && name != "." && name != "..";
+    if !account_is || !name_is {
+        return Err(wrong());
+    }
+    if source.commit.len() != 40 || !source.commit.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(format!("`github_source.commit` is a commit's whole hash, its 40 hexadecimal digits, and {:?} is not one", source.commit));
+    }
+    Ok(GithubSource { repository: source.repository.clone(), commit: source.commit.to_ascii_lowercase() })
 }
 
 /// `list_publishers`: who else may push to a repository.
@@ -732,15 +784,59 @@ mod tests {
         assert!(serde_json::from_value::<Browse>(json!({})).is_err());
         let create: Create = serde_json::from_value(json!({ "namespace": "ronald", "repository": "courier" })).expect("two names");
         assert!(!create.is_private);
-        let version: Version = serde_json::from_value(json!({ "namespace": "ronald", "repository": "courier", "digest": "sha256:aa", "diverge_version": null })).expect("a version cleared");
-        assert_eq!(version.diverge_version, None);
-        assert!(serde_json::from_value::<Version>(json!({ "namespace": "ronald", "repository": "courier", "digest": "sha256:aa" })).is_err());
+        let patch: PatchManifest = serde_json::from_value(json!({ "namespace": "ronald", "repository": "courier", "digest": "sha256:aa", "diverge_version": null })).expect("a version cleared");
+        assert_eq!((patch.diverge_version, patch.github_source), (Some(None), None));
+        let patch: PatchManifest = serde_json::from_value(json!({ "namespace": "ronald", "repository": "courier", "digest": "sha256:aa" })).expect("neither, refused later");
+        assert_eq!((patch.diverge_version, patch.github_source), (None, None));
+        assert!(serde_json::from_value::<PatchManifest>(json!({ "namespace": "ronald", "repository": "courier", "digest": "sha256:aa", "github_source": { "repository": "ronald/courier" } })).is_err());
         let browse: Browse = serde_json::from_value(json!({ "type": "agent", "diverge_version": "1.1.1" })).expect("a version");
         assert_eq!(browse.diverge_version.as_deref(), Some("1.1.1"));
         let list: List = serde_json::from_value(json!({ "namespace": "ronald" })).expect("no version");
         assert_eq!(list.diverge_version, None);
         let tags: Tags = serde_json::from_value(json!({ "namespace": "ronald", "repository": "courier", "diverge_version": "1.1.1" })).expect("a version");
         assert_eq!(tags.diverge_version.as_deref(), Some("1.1.1"));
+    }
+
+    #[test]
+    fn a_patch_sends_what_is_given_and_nothing_else() {
+        let patch = |given: Value| -> PatchManifest {
+            let mut parameters = json!({ "namespace": "ronald", "repository": "courier", "digest": "sha256:aa" });
+            parameters.as_object_mut().expect("an object").extend(given.as_object().expect("an object").clone());
+            serde_json::from_value(parameters).expect("read")
+        };
+        let commit = "9CD8494D8EB406ADE9B018AE2AB857946877ADE6";
+        assert_eq!(patched(&patch(json!({ "diverge_version": "1.1.1" }))), Ok(json!({ "diverge_version": "1.1.1" })));
+        assert_eq!(patched(&patch(json!({ "diverge_version": null }))), Ok(json!({ "diverge_version": null })));
+        assert_eq!(
+            patched(&patch(json!({ "diverge_version": "1.1.1", "github_source": { "repository": "ronald/courier", "commit": commit } }))),
+            Ok(json!({ "diverge_version": "1.1.1", "github_source": { "repository": "ronald/courier", "commit": commit.to_ascii_lowercase() } })),
+        );
+        assert_eq!(patched(&patch(json!({ "github_source": null }))), Ok(json!({ "github_source": null })));
+        assert!(patched(&patch(json!({}))).is_err());
+    }
+
+    #[test]
+    fn a_patch_asks_for_neither_member_and_takes_null_for_each() {
+        let schema = serde_json::to_value(schemars::schema_for!(PatchManifest)).expect("a schema");
+        assert_eq!(schema["required"], json!(["namespace", "repository", "digest"]));
+        for member in ["diverge_version", "github_source"] {
+            assert!(schema["properties"][member].to_string().contains("null"), "{member}");
+        }
+    }
+
+    #[test]
+    fn a_github_source_is_refused_where_it_cannot_be_one() {
+        let commit = "9cd8494d8eb406ade9b018ae2ab857946877ade6";
+        let source = |repository: &str, commit: &str| GithubSource { repository: repository.to_string(), commit: commit.to_string() };
+        for repository in ["divergenetwork/Time", "a/.github", "a-b/c_d.e"] {
+            assert!(sourced(&source(repository, commit)).is_ok(), "{repository}");
+        }
+        for repository in ["Time", "-a/b", "a-/b", "a/b/c", "a/..", "a/", "/b", "a b/c"] {
+            assert!(sourced(&source(repository, commit)).is_err(), "{repository}");
+        }
+        for wrong in ["9cd8494", "main", &commit[..39], &format!("{commit}0"), &commit.replace('9', "g")] {
+            assert!(sourced(&source("divergenetwork/Time", wrong)).is_err(), "{wrong}");
+        }
     }
 
     #[test]

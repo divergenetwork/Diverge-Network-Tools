@@ -17,14 +17,14 @@ use crate::{NAME, publish, tools};
 
 /// Every tool's name, in the order they are listed: what reads, what
 /// changes a namespace, and what stars.
-pub const NAMES: [&str; 23] = ["browse_repositories", "list_repositories", "get_repository", "list_tags", "get_tag", "list_manifests", "get_image", "get_image_readme", "get_image_schema", "find_digest", "create_repository", "set_repository_visibility", "delete_repository", "delete_tag", "delete_manifest", "set_diverge_version", "list_publishers", "add_publisher", "remove_publisher", "publish_image", "star_repository", "unstar_repository", "has_starred"];
+pub const NAMES: [&str; 23] = ["browse_repositories", "list_repositories", "get_repository", "list_tags", "get_tag", "list_manifests", "get_image", "get_image_readme", "get_image_schema", "find_digest", "create_repository", "set_repository_visibility", "delete_repository", "delete_tag", "delete_manifest", "patch_manifest", "list_publishers", "add_publisher", "remove_publisher", "publish_image", "star_repository", "unstar_repository", "has_starred"];
 
 /// Every tool, as `tools/list` states them.
 pub fn all() -> Vec<Tool> {
     vec![
         tool::<tools::Browse>(
             "browse_repositories",
-            "Every namespace's public repositories of one `type`, `agent` or `tool`, as `repositories`: each with `namespace`, `name`, `type`, `star_count`, `pull_count`, `latest_diverge_version` and when it was made and last pushed to. \
+            "Every namespace's public repositories of one `type`, `agent` or `tool`, as `repositories`: each with `namespace`, `name`, `type`, `star_count`, `pull_count`, `latest_diverge_version`, `github_source`, `{repository}`, the GitHub repository its newest image is stated as built from, or null, and when it was made and last pushed to. \
              `sort_by` is `created`, `updated`, `stars` or `pulls`, the highest first, and `updated` where absent. A page is 10: `page` says which, from 1, and the answer says `count`, how many there are in all, and `more_before` and `more_after`. \
              With `diverge_version`, only the repositories that support that version of Diverge: those with an image stated as built for exactly it, sorted and paged as the rest. \
              With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
@@ -38,7 +38,7 @@ pub fn all() -> Vec<Tool> {
         ),
         tool::<tools::Repository>(
             "get_repository",
-            "One repository: `namespace`, `name`, `is_private`, `type`, which is `agent`, `tool` or null where no image was pushed yet, `star_count`, `pull_count`, `latest_diverge_version`, and when it was made and last pushed to. \
+            "One repository: `namespace`, `name`, `is_private`, `type`, which is `agent`, `tool` or null where no image was pushed yet, `star_count`, `pull_count`, `latest_diverge_version`, `github_source`, `{repository}`, the GitHub repository its newest image is stated as built from, or null, and when it was made and last pushed to. \
              With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
         ),
         tool::<tools::Tags>(
@@ -49,12 +49,12 @@ pub fn all() -> Vec<Tool> {
         ),
         tool::<tools::Tag>(
             "get_tag",
-            "One tag: its `name`; `digest`, the image it names, which is what a Diverge template names; `diverge_version`, the version of Diverge that image is stated as built for, or null; and when it was first and last pushed. \
+            "One tag: its `name`; `digest`, the image it names, which is what a Diverge template names; `diverge_version`, the version of Diverge that image is stated as built for, or null; `github_source`, the GitHub `repository` and `commit` it is stated as built from, or null; and when it was first and last pushed. \
              With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
         ),
         tool::<tools::Manifests>(
             "list_manifests",
-            "A repository's images, as `manifests`, the newest first: each with `digest`, `media_type`, `diverge_version`, `pull_count`, the `tags` that name it, and `images`, one for each platform with its `os`, `architecture` and `size`. \
+            "A repository's images, as `manifests`, the newest first: each with `digest`, `media_type`, `diverge_version`, `github_source`, its GitHub `repository` and `commit` or null, `pull_count`, the `tags` that name it, and `images`, one for each platform with its `os`, `architecture` and `size`. \
              With `diverge_version`, only the images stated as built for that version of Diverge or a lower one, the highest version first: the first is the one to run on that version. \
              A page is 10: `page` says which, from 1, and the answer says `count`, `more_before` and `more_after`. \
              With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
@@ -108,9 +108,10 @@ pub fn all() -> Vec<Tool> {
             "Remove an image from a repository, by its `digest`, with the tags that name it. It cannot be undone: the image is published again to have it back. Answers `deleted`. \
              It is done as the account whose username `namespace` is, or as `account` where one is named.",
         ),
-        tool::<tools::Version>(
-            "set_diverge_version",
-            "State the version of Diverge an image is built for, as `diverge_version`, or clear it with null. `digest` is the image's, as `list_manifests` gives it. The version is one Diverge has released. Answers the manifest. \
+        tool::<tools::PatchManifest>(
+            "patch_manifest",
+            "Change what is stated of an image: `diverge_version`, the version of Diverge it is built for, one Diverge has released; and `github_source`, the GitHub source it is built from, `{repository, commit}`, the repository as `owner/name` and the commit's whole hash. \
+             Give either or both: null clears one, and one left out is left as it is. `digest` is the image's, as `list_manifests` gives it. The registry asks GitHub that the repository is public and has the commit. Answers the manifest. \
              It is done as the account whose username `namespace` is, or as `account` where one is named.",
         ),
         tool::<tools::Repository>(
@@ -170,7 +171,7 @@ async fn call(state: &Shared, name: &str, arguments: JsonObject) -> CallToolResu
             "delete_repository" => tools::delete(state, parameters(arguments)?).await?,
             "delete_tag" => tools::delete_tag(state, parameters(arguments)?).await?,
             "delete_manifest" => tools::delete_manifest(state, parameters(arguments)?).await?,
-            "set_diverge_version" => tools::version(state, parameters(arguments)?).await?,
+            "patch_manifest" => tools::patch_manifest(state, parameters(arguments)?).await?,
             "list_publishers" => tools::publishers(state, parameters(arguments)?).await?,
             "add_publisher" => tools::add_publisher(state, parameters(arguments)?).await?,
             "remove_publisher" => tools::remove_publisher(state, parameters(arguments)?).await?,
