@@ -94,10 +94,10 @@ An agent sees each tool as `registry-diverge-network_<name>`.
 
 | reading | |
 |---|---|
-| `browse_repositories` | every namespace's repositories of one type, `agent` or `tool` |
-| `list_repositories` | one namespace's repositories |
+| `browse_repositories` | every namespace's repositories of one type, `agent` or `tool`, or those of them that support a version of Diverge |
+| `list_repositories` | one namespace's repositories, or those that support a version of Diverge |
 | `get_repository` | one repository |
-| `list_tags`, `get_tag` | a repository's tags, or one tag and the digest it names |
+| `list_tags`, `get_tag` | a repository's tags, or those of its images built for a version of Diverge; or one tag and the digest it names |
 | `list_manifests` | a repository's images, or those built for a version of Diverge |
 | `get_image`, `get_image_readme`, `get_image_schema` | what an image says of itself, its readme, and the schema of its arguments |
 | `find_digest` | which public repositories hold an image, by its digest |

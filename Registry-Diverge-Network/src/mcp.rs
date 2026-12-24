@@ -26,12 +26,14 @@ pub fn all() -> Vec<Tool> {
             "browse_repositories",
             "Every namespace's public repositories of one `type`, `agent` or `tool`, as `repositories`: each with `namespace`, `name`, `type`, `star_count`, `pull_count`, `latest_diverge_version` and when it was made and last pushed to. \
              `sort_by` is `created`, `updated`, `stars` or `pulls`, the highest first, and `updated` where absent. A page is 10: `page` says which, from 1, and the answer says `count`, how many there are in all, and `more_before` and `more_after`. \
+             With `diverge_version`, only the repositories that support that version of Diverge: those with an image stated as built for exactly it, sorted and paged as the rest. \
              With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
         ),
         tool::<tools::List>(
             "list_repositories",
             "One namespace's public repositories, as `repositories`, each as `browse_repositories` answers one. `namespace` is an account's username. \
              `sort_by` is `created`, `updated`, `stars` or `pulls`, the highest first, and `updated` where absent. A page is 10: `page` says which, from 1, and the answer says `count`, `more_before` and `more_after`. \
+             With `diverge_version`, only the repositories that support that version of Diverge: those with an image stated as built for exactly it, sorted and paged as the rest. \
              With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
         ),
         tool::<tools::Repository>(
@@ -42,6 +44,7 @@ pub fn all() -> Vec<Tool> {
         tool::<tools::Tags>(
             "list_tags",
             "A repository's tags, as `tags`, sorted by name without regard to case. `count` is how many to answer at most, 50 where absent. `more_after` says there are more: ask again with `after` the last tag answered. \
+             With `diverge_version`, only the tags that name an image stated as built for that version of Diverge or a lower one, as `list_manifests` narrows them: read from every such image, one request of the registry for each 10. \
              With no `account` it reads as nobody, what anyone may. With one, it reads as that account, its private repositories too.",
         ),
         tool::<tools::Tag>(

@@ -66,6 +66,11 @@ pub struct Browse {
     /// The order. Absent, `updated`.
     #[serde(default)]
     pub sort_by: SortBy,
+    /// Only the repositories that support this version of Diverge:
+    /// those with an image stated as built for exactly it. Absent,
+    /// every repository.
+    #[serde(default)]
+    pub diverge_version: Option<String>,
     /// Which page, from 1, of 10 each. Absent, the first.
     #[serde(default)]
     pub page: Option<u64>,
@@ -86,6 +91,11 @@ pub struct List {
     /// The order. Absent, `updated`.
     #[serde(default)]
     pub sort_by: SortBy,
+    /// Only the repositories that support this version of Diverge:
+    /// those with an image stated as built for exactly it. Absent,
+    /// every repository.
+    #[serde(default)]
+    pub diverge_version: Option<String>,
     /// Which page, from 1, of 10 each. Absent, the first.
     #[serde(default)]
     pub page: Option<u64>,
@@ -129,6 +139,11 @@ pub struct Tags {
     /// How many to answer at most. Absent, 50.
     #[serde(default)]
     pub count: Option<u64>,
+    /// Only the tags that name an image stated as built for this
+    /// version of Diverge or a lower one, as `list_manifests` narrows
+    /// them. Absent, every tag.
+    #[serde(default)]
+    pub diverge_version: Option<String>,
     /// The account to act as: its username, or the account as the
     /// identity tool names it, `<issuer>.<id>`. Absent: for a read,
     /// nobody, which reads what is public; for a change to a
@@ -390,6 +405,16 @@ fn page(page: Option<u64>) -> Result<u64, String> {
     }
 }
 
+/// The query of a list of repositories: its order, its page, and the
+/// version of Diverge it is narrowed to, where one is.
+fn listed(sort_by: SortBy, page: u64, diverge_version: Option<&str>) -> Vec<(&'static str, String)> {
+    let mut query = vec![("sort_by", sort_by.name().to_string()), ("page", page.to_string())];
+    if let Some(version) = diverge_version {
+        query.push(("diverge_version", version.to_string()));
+    }
+    query
+}
+
 /// `browse_repositories`: every namespace's public repositories of
 /// one type.
 pub async fn browse(state: &Shared, parameters: Browse) -> Result<Value, String> {
@@ -398,7 +423,8 @@ pub async fn browse(state: &Shared, parameters: Browse) -> Result<Value, String>
         Type::Agent => "agent",
         Type::Tool => "tool",
     };
-    let query = [("type", kind.to_string()), ("sort_by", parameters.sort_by.name().to_string()), ("page", number.to_string())];
+    let mut query = vec![("type", kind.to_string())];
+    query.extend(listed(parameters.sort_by, number, parameters.diverge_version.as_deref()));
     let reader = reader(state, parameters.account.as_deref()).await?;
     let answered = ask(&state.http, Method::GET, &["repositories"], &query, None, reader.as_ref()).await?;
     Ok(registry::page("repositories", number, &answered.json()?))
@@ -410,7 +436,7 @@ pub async fn list(state: &Shared, parameters: List) -> Result<Value, String> {
     if !named(&parameters.namespace) {
         return Err(format!("`namespace` is an account's username, and {:?} is not one", parameters.namespace));
     }
-    let query = [("sort_by", parameters.sort_by.name().to_string()), ("page", number.to_string())];
+    let query = listed(parameters.sort_by, number, parameters.diverge_version.as_deref());
     let reader = reader(state, parameters.account.as_deref()).await?;
     let answered = ask(&state.http, Method::GET, &["namespaces", &parameters.namespace, "repositories"], &query, None, reader.as_ref()).await?;
     Ok(registry::page("repositories", number, &answered.json()?))
@@ -431,18 +457,76 @@ pub async fn tags(state: &Shared, parameters: Tags) -> Result<Value, String> {
         Some(0) => return Err("`count` is how many to answer at most, and is at least 1".to_string()),
         count => count.unwrap_or(50).min(1000),
     };
+    let reader = reader(state, parameters.account.as_deref()).await?;
+    if let Some(version) = &parameters.diverge_version {
+        let tags = built_for(state, namespace, name, version, reader.as_ref()).await?;
+        let (tags, more_after) = after(tags, parameters.after.as_deref(), count);
+        return Ok(json!({ "tags": tags, "more_after": more_after }));
+    }
     // One more than was asked for is asked of the registry, to say
     // whether there are more.
     let mut query = vec![("n", (count + 1).to_string())];
     if let Some(after) = &parameters.after {
         query.push(("last", after.clone()));
     }
-    let reader = reader(state, parameters.account.as_deref()).await?;
     let answered = ask(&state.http, Method::GET, &["v2", namespace, name, "tags", "list"], &query, None, reader.as_ref()).await?.json()?;
     let mut tags = answered.get("tags").and_then(Value::as_array).cloned().unwrap_or_default();
     let more_after = tags.len() as u64 > count;
     tags.truncate(count as usize);
     Ok(json!({ "tags": tags, "more_after": more_after }))
+}
+
+/// The tags of every image of a repository stated as built for
+/// `version` or a lower one. The registry narrows its list of images,
+/// and not its list of tags, so every page of the images so narrowed
+/// is read: one request for each 10.
+async fn built_for(state: &Shared, namespace: &str, name: &str, version: &str, reader: Option<&Credential>) -> Result<Vec<String>, String> {
+    let mut tags = Vec::new();
+    let mut number = 1u64;
+    loop {
+        let query = [("page", number.to_string()), ("diverge_version", version.to_string())];
+        let answered = ask(&state.http, Method::GET, &["namespaces", namespace, "repositories", name, "manifests"], &query, None, reader).await?.json()?;
+        let (found, more, total) = tagged(&answered);
+        tags.extend(found);
+        // The count bounds the pages, whatever `next` says.
+        if !more || number * 10 >= total {
+            return Ok(tags);
+        }
+        number += 1;
+    }
+}
+
+/// What a page of images names: the tags of its images, whether there
+/// is a page after it, and how many images there are in all.
+fn tagged(answered: &Value) -> (Vec<String>, bool, u64) {
+    let tags = answered
+        .get("results")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|manifest| manifest.get("tags").and_then(Value::as_array))
+        .flatten()
+        .filter_map(|tag| tag.as_str().map(str::to_string))
+        .collect();
+    let more = answered.get("next").is_some_and(|next| !next.is_null());
+    let total = answered.get("count").and_then(Value::as_u64).unwrap_or(0);
+    (tags, more, total)
+}
+
+/// `tags` as the registry lists a repository's own, by name without
+/// regard to case: those after `after`, at most `count`, and whether
+/// there are more.
+fn after(mut tags: Vec<String>, after: Option<&str>, count: u64) -> (Vec<String>, bool) {
+    let key = |tag: &str| (tag.to_lowercase(), tag.to_string());
+    tags.sort_by_key(|tag| key(tag));
+    tags.dedup();
+    if let Some(after) = after {
+        let after = key(after);
+        tags.retain(|tag| key(tag) > after);
+    }
+    let more = tags.len() as u64 > count;
+    tags.truncate(count as usize);
+    (tags, more)
 }
 
 /// `get_tag`: one tag, and the image it names.
@@ -651,5 +735,33 @@ mod tests {
         let version: Version = serde_json::from_value(json!({ "namespace": "ronald", "repository": "courier", "digest": "sha256:aa", "diverge_version": null })).expect("a version cleared");
         assert_eq!(version.diverge_version, None);
         assert!(serde_json::from_value::<Version>(json!({ "namespace": "ronald", "repository": "courier", "digest": "sha256:aa" })).is_err());
+        let browse: Browse = serde_json::from_value(json!({ "type": "agent", "diverge_version": "1.1.1" })).expect("a version");
+        assert_eq!(browse.diverge_version.as_deref(), Some("1.1.1"));
+        let list: List = serde_json::from_value(json!({ "namespace": "ronald" })).expect("no version");
+        assert_eq!(list.diverge_version, None);
+        let tags: Tags = serde_json::from_value(json!({ "namespace": "ronald", "repository": "courier", "diverge_version": "1.1.1" })).expect("a version");
+        assert_eq!(tags.diverge_version.as_deref(), Some("1.1.1"));
+    }
+
+    #[test]
+    fn a_list_of_repositories_is_narrowed_to_a_version_where_one_is_given() {
+        assert_eq!(listed(SortBy::Stars, 2, None), vec![("sort_by", "stars".to_string()), ("page", "2".to_string())]);
+        assert_eq!(listed(SortBy::Updated, 1, Some("1.1.1")), vec![("sort_by", "updated".to_string()), ("page", "1".to_string()), ("diverge_version", "1.1.1".to_string())]);
+    }
+
+    #[test]
+    fn the_tags_of_a_page_of_images_are_read() {
+        let answered = json!({ "count": 12, "next": "https://…?page=2", "previous": null, "results": [{ "digest": "sha256:aa", "tags": ["latest", "1.0.1"] }, { "digest": "sha256:bb", "tags": [] }, { "digest": "sha256:cc" }] });
+        assert_eq!(tagged(&answered), (vec!["latest".to_string(), "1.0.1".to_string()], true, 12));
+        assert_eq!(tagged(&json!({ "count": 0, "next": null, "results": [] })), (Vec::new(), false, 0));
+    }
+
+    #[test]
+    fn gathered_tags_are_listed_as_the_registry_lists_its_own() {
+        let tags = || ["latest", "1.0.1", "Beta", "1.0.0", "alpha", "1.0.1"].map(str::to_string).to_vec();
+        assert_eq!(after(tags(), None, 50), (["1.0.0", "1.0.1", "alpha", "Beta", "latest"].map(str::to_string).to_vec(), false));
+        assert_eq!(after(tags(), None, 2), (["1.0.0", "1.0.1"].map(str::to_string).to_vec(), true));
+        assert_eq!(after(tags(), Some("1.0.1"), 2), (["alpha", "Beta"].map(str::to_string).to_vec(), true));
+        assert_eq!(after(tags(), Some("beta"), 2), (["latest"].map(str::to_string).to_vec(), false));
     }
 }
