@@ -16,6 +16,7 @@ use futures_util::StreamExt as _;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::civilization::{unauthorized, undecided};
 use crate::state::Shared;
 use crate::store;
 
@@ -39,6 +40,14 @@ pub struct Add {
 /// refuse.
 pub fn named(name: &str) -> bool {
     (1..=64).contains(&name.len()) && name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_')
+}
+
+/// What the tool does by the login, as a refusal of it says.
+const ACT: &str = "sign an identity in on the civilization's host";
+
+/// Why the login is begun, for whoever authorizes it.
+fn justification(subject: &str) -> String {
+    format!("To sign in the identity `{subject}` on the civilization's host, for `add_identity`.")
 }
 
 /// `add_identity`: the identity, signed in on the civilization's host.
@@ -73,7 +82,7 @@ pub async fn add(state: &Shared, parameters: Add) -> Result<Value, String> {
     // Rule 2.
     let token = state.store.token(&state.client, &state.http, issuer, id, issuer.presents).await?;
     // Rule 3.
-    let request = Request { issuer: ISSUER.to_string(), subject: subject.clone(), client_id: CLIENT_ID.to_string(), scope: None, resource: None, relay: None };
+    let request = Request { justification: Some(justification(&subject)), issuer: ISSUER.to_string(), subject: subject.clone(), client_id: CLIENT_ID.to_string(), scope: None, resource: None, relay: None };
     let request = &request;
     let (mut answers, _login) = state.civilization.open(&state.client, "the login", |handle| async move { execute(&handle, request).await }).await?;
     // Rules 4 and 5.
@@ -85,7 +94,9 @@ pub async fn add(state: &Shared, parameters: Add) -> Result<Value, String> {
             }
             Some(Ok(Answer::SignedIn(identity))) => return Ok(json!({ "issuer": identity.issuer, "subject": identity.subject })),
             Some(Ok(Answer::Held)) => "another login of it is in progress on the civilization's host".to_string(),
-            Some(Ok(Answer::Forbidden)) => "the civilization does not let the tool sign an identity in".to_string(),
+            Some(Ok(Answer::Unauthorized)) => unauthorized(ACT, None),
+            Some(Ok(Answer::UnauthorizedWithMessage(why))) => unauthorized(ACT, Some(&why)),
+            Some(Ok(Answer::UnauthorizedWithError(error))) => undecided(ACT, error.0),
             Some(Ok(Answer::Denied)) => "the login was denied".to_string(),
             Some(Ok(Answer::Expired)) => "the login's code expired before it was approved".to_string(),
             Some(Ok(Answer::OtherSubject(identity))) => format!("the login signed in {}, which is another identity", identity.subject),
@@ -109,6 +120,11 @@ mod tests {
         for name in ["", "Civilization", "my civilization", "ronald.civilization", &"a".repeat(65)] {
             assert!(!named(name), "{name}");
         }
+    }
+
+    #[test]
+    fn a_login_says_which_identity_it_is_of() {
+        assert_eq!(justification("ronald.civilization-b"), "To sign in the identity `ronald.civilization-b` on the civilization's host, for `add_identity`.");
     }
 
     #[test]

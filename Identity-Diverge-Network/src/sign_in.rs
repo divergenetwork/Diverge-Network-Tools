@@ -21,6 +21,7 @@ use rmcp::model::ContentBlock;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::civilization::{unauthorized, undecided};
 use crate::state::Shared;
 
 /// An issuer of accounts.
@@ -59,7 +60,7 @@ pub struct Add {
     pub issuer: Named,
     /// Who is asked to sign in: any of accounts, agents and tools,
     /// each named or by tag, and more than one of each. The request goes to every one named. Absent,
-    /// it goes to everyone the tool may ask.
+    /// it goes to everyone.
     #[serde(default)]
     pub recipients: Option<Only>,
     /// How many seconds to wait for the sign-in. Absent, for as long
@@ -81,6 +82,14 @@ fn asked(issuer: Named, page: &str, with_code: Option<&str>, code: &str, minutes
     )
 }
 
+/// What the tool does by the request, as a refusal of it says.
+const ACT: &str = "ask anyone to sign in";
+
+/// Why the request is made, for whoever authorizes it.
+fn justification(issuer: Named) -> String {
+    format!("To have a person sign in a {} account, for `add_account`.", issuer.title())
+}
+
 /// The request, made: read to the civilization's `created`. A request that
 /// goes to nobody, or that the civilization does not let the tool make, is
 /// the failure, and no sign-in is waited for.
@@ -89,8 +98,10 @@ async fn made(answers: &mut (impl futures_util::Stream<Item = Result<Answer, imp
         return match answers.next().await {
             Some(Ok(Answer::Created(_))) => Ok(()),
             Some(Ok(Answer::Responded(_))) => continue,
-            Some(Ok(Answer::NoRecipient)) => Err("the request to sign in would go to nobody: none of the recipients named exists and may be asked".to_string()),
-            Some(Ok(Answer::Forbidden)) => Err("the civilization does not let the tool put a request to anyone".to_string()),
+            Some(Ok(Answer::NoRecipient)) => Err("the request to sign in would go to nobody: none of the recipients named exists".to_string()),
+            Some(Ok(Answer::Unauthorized)) => Err(unauthorized(ACT, None)),
+            Some(Ok(Answer::UnauthorizedWithMessage(why))) => Err(unauthorized(ACT, Some(&why))),
+            Some(Ok(Answer::UnauthorizedWithError(error))) => Err(undecided(ACT, error.0)),
             Some(Ok(Answer::Error(error))) => Err(error.0.to_string()),
             Some(Err(error)) => Err(format!("the request to sign in could not be made: {error}")),
             None => Err("the civilization ended the request to sign in before it was made".to_string()),
@@ -130,7 +141,7 @@ pub async fn add(state: &Shared, parameters: Add) -> Result<Value, String> {
     let seconds = parameters.timeout_seconds.map_or(device.expires_in, |asked| asked.min(device.expires_in));
     // Rule 2.
     let text = asked(parameters.issuer, &device.verification_uri, device.verification_uri_complete.as_deref(), &device.user_code, device.expires_in / 60);
-    let request = Request { request: vec![ContentBlock::text(text)], to: parameters.recipients.map_or(To::All, To::Only), respondable: false, relay: None };
+    let request = Request { justification: Some(justification(parameters.issuer)), request: vec![ContentBlock::text(text)], to: parameters.recipients.map_or(To::All, To::Only), respondable: false, relay: None };
     let request = &request;
     let (mut answers, withdraw) = state.civilization.open(&state.client, "the request to sign in", |handle| async move { execute(&handle, request).await }).await?;
     made(&mut answers).await?;
@@ -175,6 +186,16 @@ mod tests {
         assert!(text.contains("good for 15 minutes"), "{text}");
         let text = asked(Named::Google, "https://www.google.com/device", Some("https://www.google.com/device?user_code=ABCD"), "ABCD", 30);
         assert!(text.contains("Open https://www.google.com/device?user_code=ABCD and confirm the code ABCD."), "{text}");
+    }
+
+    #[tokio::test]
+    async fn a_request_that_is_not_made_says_why() {
+        let made = async |answer: Answer| made(&mut futures_util::stream::iter([Ok::<_, String>(answer)])).await;
+        assert_eq!(made(Answer::Unauthorized).await, Err("this tool is not authorized to ask anyone to sign in".to_string()));
+        assert_eq!(made(Answer::UnauthorizedWithMessage("ask me first".to_string())).await, Err("this tool is not authorized to ask anyone to sign in: ask me first".to_string()));
+        assert!(made(Answer::UnauthorizedWithError(diverge_sdk::shared::error::Error(json!("no authorizer")))).await.expect_err("undecided").contains("could not be decided"));
+        assert!(made(Answer::NoRecipient).await.expect_err("nobody").contains("would go to nobody"));
+        assert_eq!(justification(Named::Github), "To have a person sign in a GitHub account, for `add_account`.");
     }
 
     #[test]

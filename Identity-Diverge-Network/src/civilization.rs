@@ -58,3 +58,29 @@ impl Civilization {
         open(self.handle(client).await?).await.map_err(|error| format!("{what} could not be asked of the civilization: {error}"))
     }
 }
+
+/// The authorizer refused to let the tool do something, and what it
+/// said of it, where it said anything. It is an answer: nothing asks
+/// again.
+pub fn unauthorized(act: &str, why: Option<&str>) -> String {
+    let why = why.map(|why| format!(": {why}")).unwrap_or_default();
+    format!("this tool is not authorized to {act}{why}")
+}
+
+/// Whether the tool may do something could not be asked of its
+/// authorizer. It is no answer: a caller may ask again.
+pub fn undecided(act: &str, error: impl Display) -> String {
+    format!("whether this tool is authorized to {act} could not be decided, and nothing was done: {error}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_says_what_the_authorizer_said_and_is_told_from_no_answer() {
+        assert_eq!(unauthorized("publish images", None), "this tool is not authorized to publish images");
+        assert_eq!(unauthorized("publish images", Some("not on a Sunday")), "this tool is not authorized to publish images: not on a Sunday");
+        assert_eq!(undecided("publish images", "it did not start"), "whether this tool is authorized to publish images could not be decided, and nothing was done: it did not start");
+    }
+}

@@ -1,41 +1,15 @@
-//! `POST /register`: the registration, once, and what the tool asks of
-//! the civilization.
-
-use std::sync::OnceLock;
+//! `POST /register`: the registration, once.
 
 use axum::Json;
 use axum::http::StatusCode;
 use diverge_sdk::container_proxy::inside::register::request::Request;
-use diverge_sdk::container_proxy::inside::register::response::Response;
-use diverge_sdk::shared::permission::{Grant, Reach, accounts, agents, identities, tools};
 use serde_json::{Value, json};
+use tokio::sync::OnceCell;
 
 use crate::arguments::Arguments;
 
 /// The one registration.
-static REGISTERED: OnceLock<Request> = OnceLock::new();
-
-/// What the tool asks of the civilization, and nothing else:
-///
-/// 1. **To put a request to anyone.** An account is signed in by a
-///    person, at its issuer's own page. The tool asks for that by a
-///    request, which gives the page and the code, to whoever the
-///    caller names: an account, an agent or a tool, or all of them.
-///    Each of the three kinds has its own grant.
-/// 2. **To sign an identity in on the civilization's host.** Two grants: the
-///    login that makes, of an identity that is not on the host yet,
-///    and the login that replaces, of one that is.
-/// 3. **To list the identities on the civilization's host**, so that
-///    `list_identities` can say which of an account's are there.
-fn permissions() -> Vec<Grant> {
-    vec![
-        Grant::Identities(identities::Permission::Make(vec![identities::Make::Login])),
-        Grant::Identities(identities::Permission::Over { actions: vec![identities::Over::Login, identities::Over::List], within: Reach::Any }),
-        Grant::Accounts(accounts::Permission::Over { actions: vec![accounts::Over::Request], within: Reach::Any }),
-        Grant::Agents(agents::Permission::Over { actions: vec![agents::Over::Request], within: agents::Within::Any }),
-        Grant::Tools(tools::Permission::Over { actions: vec![tools::Over::Request], within: tools::Within::Any }),
-    ]
-}
+static REGISTERED: OnceCell<Request> = OnceCell::const_new();
 
 /// `POST /register`. The rules:
 ///
@@ -43,12 +17,11 @@ fn permissions() -> Vec<Grant> {
 ///    is the only check of them there is, and what it says is what a
 ///    person reads as the tool's start error.
 /// 2. A second registration is `409`, whatever it carries.
-/// 3. Otherwise `200`, with [`permissions`]. A tool declares no
-///    tools.
+/// 3. Otherwise `204`.
 ///
 /// Nothing of the proxy's is touched here: the database and the
 /// civilization are reached on first use.
-pub async fn register(Json(request): Json<Request>) -> Result<(StatusCode, Json<Response>), (StatusCode, Json<Value>)> {
+pub async fn register(Json(request): Json<Request>) -> Result<StatusCode, (StatusCode, Json<Value>)> {
     // Rule 1.
     serde_json::from_value::<Arguments>(request.arguments.clone()).map_err(|error| error.to_string()).and_then(|arguments| arguments.refused().map_or(Ok(arguments), Err)).map_err(|error| (StatusCode::BAD_REQUEST, Json(json!({ "kind": "arguments", "error": error }))))?;
     // Rule 2.
@@ -56,5 +29,5 @@ pub async fn register(Json(request): Json<Request>) -> Result<(StatusCode, Json<
         return Err((StatusCode::CONFLICT, Json(json!({ "kind": "registered", "error": "already registered, and it never changes" }))));
     }
     // Rule 3.
-    Ok((StatusCode::OK, Json(Response { dependencies: Vec::new(), permissions: permissions() })))
+    Ok(StatusCode::NO_CONTENT)
 }

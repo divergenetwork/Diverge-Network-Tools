@@ -1,7 +1,7 @@
 [package]
 name = "identity-diverge-network"
 publish = false
-version = "1.0.7"
+version = "1.0.8"
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
@@ -35,6 +35,6 @@ sqlx = { workspace = true }
 reqwest = { workspace = true }
 # The answers to a request the tool puts, read as they come.
 futures-util = { workspace = true }
-# `sync`: the pool, made once. `time` and `macros`: a sign-in is waited
+# `sync`: the pool, made once, and the locks. `time` and `macros`: a sign-in is waited
 # for beside its timeout.
 tokio = { workspace = true, features = ["sync", "time", "macros"] }

@@ -8,11 +8,10 @@
 //! The proxy beside the program serves it Postgres in three scopes.
 //! The accounts are in `Template`: every tool of this tool's template
 //! keeps, and reaches, the same accounts, and a tool of another
-//! template none of them. A template's id is made from its arguments,
-//! and the one argument is the namespace, so **the accounts are the
-//! namespace's**: two tools made with one namespace share them, and
-//! two made with different ones share none. Nothing here names the
-//! namespace: the database is already its own.
+//! template none of them. So **the accounts are the template's**: two
+//! templates that differ in anything, their namespace or their
+//! authorizer, share none. Nothing here names the namespace: the
+//! database is already the template's own.
 //!
 //! # Many callers at once
 //!
@@ -65,7 +64,7 @@ use futures_util::future::join_all;
 use serde::Serialize;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgPool, Row as _};
-use tokio::sync::OnceCell;
+use tokio::sync::{Mutex, OnceCell};
 
 /// Every statement that makes the table, in order; each `if not
 /// exists`, so ensuring it again changes nothing. The four token
@@ -145,20 +144,20 @@ pub struct Store {
 }
 
 /// The accounts being renewed in this program, each with its lock.
-type Renewing = Arc<std::sync::Mutex<HashMap<Key, Arc<tokio::sync::Mutex<()>>>>>;
+type Renewing = Arc<Mutex<HashMap<Key, Arc<Mutex<()>>>>>;
 
 /// The lock of the account `key`, for a renewal in this program: the
 /// one it has, or a new one.
-fn turn(renewing: &Renewing, key: &Key) -> Arc<tokio::sync::Mutex<()>> {
-    renewing.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(key.clone()).or_default().clone()
+async fn turn(renewing: &Renewing, key: &Key) -> Arc<Mutex<()>> {
+    renewing.lock().await.entry(key.clone()).or_default().clone()
 }
 
 /// The lock `turn` of the account `key` is done with. It is forgotten
 /// where nobody else holds or waits for it: every clone is made under
 /// the map's lock, so two holders, the map and this caller, is nobody
 /// else.
-fn done(renewing: &Renewing, key: &Key, turn: Arc<tokio::sync::Mutex<()>>) {
-    let mut renewing = renewing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+async fn done(renewing: &Renewing, key: &Key, turn: Arc<Mutex<()>>) {
+    let mut renewing = renewing.lock().await;
     if Arc::strong_count(&turn) <= 2 {
         renewing.remove(key);
     }
@@ -411,12 +410,12 @@ impl Store {
         let (renewing, pool, http, id) = (Arc::clone(&self.renewing), pool.clone(), http.clone(), id.to_string());
         let renewal = tokio::spawn(async move {
             let key: Key = (issuer.name.to_string(), id.clone());
-            let turn = turn(&renewing, &key);
+            let turn = turn(&renewing, &key).await;
             let renewed = {
                 let _held = turn.lock().await;
                 renew(&pool, &http, issuer, &id, which).await
             };
-            done(&renewing, &key, turn);
+            done(&renewing, &key, turn).await;
             renewed
         });
         renewal.await.map_err(|error| Refused::Failed(format!("the renewal of the account did not end: {error}")))?
@@ -505,26 +504,26 @@ async fn renew(pool: &PgPool, http: &reqwest::Client, issuer: &Issuer, id: &str,
 mod tests {
     use super::*;
 
-    #[test]
-    fn an_account_being_renewed_has_one_lock_and_one_that_is_not_has_none() {
+    #[tokio::test]
+    async fn an_account_being_renewed_has_one_lock_and_one_that_is_not_has_none() {
         let store = Store::default();
         let key: Key = ("github".to_string(), "12345".to_string());
         let other: Key = ("google".to_string(), "9".to_string());
         // Two callers for one account share its lock; another account has its own.
         let renewing = &store.renewing;
-        let (first, second, third) = (turn(renewing, &key), turn(renewing, &key), turn(renewing, &other));
+        let (first, second, third) = (turn(renewing, &key).await, turn(renewing, &key).await, turn(renewing, &other).await);
         assert!(Arc::ptr_eq(&first, &second));
         assert!(!Arc::ptr_eq(&first, &third));
-        let held = |store: &Store| store.renewing.lock().expect("the map").len();
-        assert_eq!(held(&store), 2);
+        let held = async |store: &Store| store.renewing.lock().await.len();
+        assert_eq!(held(&store).await, 2);
         // While another holds or waits for it, the lock is kept.
-        done(renewing, &key, first);
-        assert_eq!(held(&store), 2);
+        done(renewing, &key, first).await;
+        assert_eq!(held(&store).await, 2);
         // The last one done with it forgets it.
-        done(renewing, &key, second);
-        assert_eq!(held(&store), 1);
-        done(renewing, &other, third);
-        assert_eq!(held(&store), 0);
+        done(renewing, &key, second).await;
+        assert_eq!(held(&store).await, 1);
+        done(renewing, &other, third).await;
+        assert_eq!(held(&store).await, 0);
     }
 
     #[test]

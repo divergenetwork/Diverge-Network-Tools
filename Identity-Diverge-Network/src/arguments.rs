@@ -21,10 +21,9 @@ const LONGEST: usize = 64;
 #[serde(deny_unknown_fields)]
 pub struct Arguments {
     /// A name for the set of accounts this tool keeps: 1 to 64
-    /// letters, digits, `-`, `_` and `.`. Tools made with the same
-    /// namespace keep the same accounts, and tools made with another
-    /// keep none of them. A registry tool that is to use these accounts
-    /// is made with the same namespace.
+    /// letters, digits, `-`, `_` and `.`. The accounts are the
+    /// template's: one that differs from it in anything, this
+    /// included, keeps accounts of its own.
     #[schemars(length(min = 1, max = 64), pattern(r"^[A-Za-z0-9._-]+$"))]
     pub namespace: String,
 }

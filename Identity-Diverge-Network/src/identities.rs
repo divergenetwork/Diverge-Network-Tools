@@ -19,6 +19,7 @@ use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::civilization::{unauthorized, undecided};
 use crate::page::{self, Asked};
 use crate::state::Shared;
 use crate::{identity, store};
@@ -119,14 +120,27 @@ async fn account(state: &Shared, named: &str) -> Result<(&'static Issuer, String
     Ok((issuer, token))
 }
 
+/// What the tool does by the list, as a refusal of it says.
+const ACT: &str = "list the identities on the civilization's host";
+
+/// Why the identities are listed, for whoever authorizes it.
+const WHY: &str = "To see which of an account's identities are signed in on the civilization's host, for `list_identities`.";
+
 /// The subjects of `identity.diverge.network` that are signed in on
 /// the civilization's host, as the civilization lists them.
 async fn on_civilization(state: &Shared) -> Result<Vec<String>, String> {
-    let request = &Request { filter: Filter { issuers: vec![ISSUER.to_string()], ..Filter::default() }, relay: None };
-    // A list changes nothing, so one that did not answer is asked again.
-    match state.civilization.open(&state.client, "its identities", |handle| async move { execute(&handle, request).await }).await? {
+    let request = &Request { justification: Some(WHY.to_string()), filter: Filter { issuers: vec![ISSUER.to_string()], ..Filter::default() }, relay: None };
+    on_host(state.civilization.open(&state.client, "its identities", |handle| async move { execute(&handle, request).await }).await?)
+}
+
+/// The subjects of `identity.diverge.network` a list answered, or why
+/// it answered none.
+fn on_host(answer: Answer) -> Result<Vec<String>, String> {
+    match answer {
         Answer::Listed(identities) => Ok(identities.into_iter().filter(|identity| identity.issuer == ISSUER).map(|identity| identity.subject).collect()),
-        Answer::Forbidden => Err("the civilization does not let the tool list the identities on its host".to_string()),
+        Answer::Unauthorized => Err(unauthorized(ACT, None)),
+        Answer::UnauthorizedWithMessage(why) => Err(unauthorized(ACT, Some(&why))),
+        Answer::UnauthorizedWithError(error) => Err(undecided(ACT, error.0)),
         Answer::Error(error) => Err(error.0.to_string()),
     }
 }
@@ -226,6 +240,14 @@ pub async fn delete(state: &Shared, parameters: Delete) -> Result<Value, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_list_is_a_failure_and_never_an_empty_one() {
+        assert_eq!(on_host(Answer::Listed(Vec::new())), Ok(Vec::new()));
+        assert_eq!(on_host(Answer::Unauthorized), Err("this tool is not authorized to list the identities on the civilization's host".to_string()));
+        assert_eq!(on_host(Answer::UnauthorizedWithMessage("no".to_string())), Err("this tool is not authorized to list the identities on the civilization's host: no".to_string()));
+        assert!(on_host(Answer::UnauthorizedWithError(diverge_sdk::shared::error::Error(json!("down")))).expect_err("undecided").contains("could not be decided"));
+    }
 
     #[test]
     fn an_identity_says_whether_it_is_on_the_civilization() {

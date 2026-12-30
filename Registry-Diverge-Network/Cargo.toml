@@ -1,7 +1,7 @@
 [package]
 name = "registry-diverge-network"
 publish = false
-version = "1.0.7"
+version = "1.0.8"
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
@@ -25,9 +25,11 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 # HTTP out: registry.diverge.network.
 reqwest = { workspace = true }
-# The id of the identity tool's template, as the civilization computes it.
-sha2 = { workspace = true }
 # The answers to a publish the tool asks of the civilization, read as they
 # come.
 futures-util = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+
+[dev-dependencies]
+# The tests that call a tool.
+tokio = { workspace = true, features = ["sync", "macros"] }

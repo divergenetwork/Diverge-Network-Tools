@@ -14,12 +14,10 @@
 //!    identity tool's `list_accounts` names it, `<issuer>.<id>`, as
 //!    `github.12345` is. A username has no period, so the two are
 //!    told apart by one.
-//! 2. **The identity tool is shared**: one for every agent that has
-//!    its template. It is named by its tool template's id, which is
-//!    the hash of [`identity`], the template itself. So some agent
-//!    has exactly that template, or this tool finds no identity tool:
-//!    the same image, nothing beyond what the image needs, and the
-//!    namespace as its one argument.
+//! 2. **The identity tool is the one the arguments name**, by its tool
+//!    template's id, and no other. It is shared: one for every agent
+//!    that has its template. Where the arguments name none, this tool
+//!    acts as no account.
 //! 3. **A credential is kept for a minute at most**, and never past
 //!    the token's own expiry. An account the identity tool has since
 //!    forgotten stops working here within that minute; a token it
@@ -28,78 +26,19 @@
 //!    written anywhere.
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use diverge_sdk::civilization::endpoints::tools::api::client::execute::execute;
 use diverge_sdk::civilization::endpoints::tools::api::client::request::Frame as Request;
 use diverge_sdk::civilization::endpoints::tools::api::server::response::Frame as Answer;
 use diverge_sdk::civilization::reference::{Owner, Tool};
-use diverge_sdk::shared::canonical;
 use diverge_sdk::shared::containers::api::request::Head;
-use diverge_sdk::shared::containers::dependencies::Template;
-use diverge_sdk::shared::containers::request::{Image, Reference};
 use futures_util::StreamExt as _;
 use serde::Deserialize;
-use sha2::{Digest as _, Sha256};
 use tokio::sync::Mutex;
 
+use crate::civilization::{unauthorized, undecided};
 use crate::state::Shared;
-
-/// The identity tool's image, Identity-Diverge-Network, by its
-/// digest. A release of the identity tool this tool is to ask is a
-/// new digest here, and a release of this tool. Version 1.0.7.
-pub const IDENTITY_DIGEST: &str = "sha256:137a5e291dfdc2f4984b7a950bae6c912d6f2d515d2bf837ae35cce23babdcec";
-
-/// Where the identity tool's image is fetched from. It is no part of
-/// the template's id: a reference says where the bytes are, not what
-/// the tool is.
-pub const IDENTITY_REPOSITORY: &str = "diverge/identity-diverge-network";
-
-/// The identity tool of `namespace`, as an agent has it: its tool
-/// template. The image, nothing beyond what the image says
-/// it needs, and the namespace, which is the one argument the identity
-/// tool takes.
-pub fn identity(namespace: &str) -> Template {
-    Template {
-        image: Image { digest: IDENTITY_DIGEST.to_string(), references: vec![Reference { registry: crate::registry::HOST.to_string(), name: IDENTITY_REPOSITORY.to_string() }] },
-        extra_memory: 0,
-        extra_disk: 0,
-        arguments: serde_json::json!({ "namespace": namespace }),
-        provider: None,
-        fuse_file_mounts: Vec::new(),
-        fuse_directory_mounts: Vec::new(),
-        agent_fuse_file_mounts: Vec::new(),
-        agent_fuse_directory_mounts: Vec::new(),
-        expose: Vec::new(),
-    }
-}
-
-/// The identity tool of `namespace`, as the civilization names it: the id
-/// of [`identity`], which is the lowercase hexadecimal SHA-256 of the
-/// template's canonical bytes, its image's references left out.
-/// Computed as the civilization computes it.
-pub fn identity_id_of(namespace: &str) -> String {
-    // A template of strings and numbers always serializes.
-    let bytes = canonical::bytes(&identity(namespace).hashed()).unwrap_or_default();
-    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-/// The identity tool this tool asks: the one of the namespace it was
-/// made with, by its id. Kept at registration, and the same from then
-/// on.
-static IDENTITY: OnceLock<String> = OnceLock::new();
-
-/// Keep the identity tool of `namespace` as the one this tool asks,
-/// and answer its id. Called once, at registration.
-pub fn asks(namespace: &str) -> &'static str {
-    IDENTITY.get_or_init(|| identity_id_of(namespace))
-}
-
-/// The id of the identity tool this tool asks, once it is registered.
-fn identity_id() -> Result<&'static str, String> {
-    IDENTITY.get().map(String::as_str).ok_or_else(|| "the tool is not registered yet, so it has no identity tool to ask".to_string())
-}
 
 /// How long a credential is kept, at most, in seconds: rule 3.
 const KEPT: i64 = 60;
@@ -174,11 +113,34 @@ pub async fn of(state: &Shared, account: &str) -> Result<Credential, String> {
     Ok(credential)
 }
 
+/// What the tool does by the ask, as a refusal of it says.
+const ACT: &str = "use the identity tool's API, which it acts as an account by";
+
+/// Why the credential is asked for, for whoever authorizes it. It is
+/// used for every call that comes while it is kept: rule 3.
+fn justification(account: &str) -> String {
+    format!("To act as the account `{account}` at {}, for up to a minute.", crate::registry::HOST)
+}
+
+/// Why the identity tool answered no response at all.
+fn failure(answer: Answer, account: &str) -> String {
+    match answer {
+        Answer::NotFound => format!("the civilization has no identity tool to ask for the credential of the account {account}: this tool's template names one, by its tool template's id, and no agent has it"),
+        Answer::Unauthorized => unauthorized(ACT, None),
+        Answer::UnauthorizedWithMessage(why) => unauthorized(ACT, Some(&why)),
+        Answer::UnauthorizedWithError(error) => undecided(ACT, error.0),
+        Answer::NoApi => "the tool this tool's template names as its identity tool serves no API, so it is none".to_string(),
+        Answer::Error(error) => format!("the identity tool could not be asked: {}", error.0),
+        Answer::Head(_) | Answer::Body(_) => "the identity tool answered out of turn".to_string(),
+    }
+}
+
 /// The credential of `account`, asked of the identity tool: one
 /// request to its API, through the civilization.
 async fn asked(state: &Shared, account: &str, path: String) -> Result<Credential, String> {
     // Rule 2.
-    let request = &Request { tool: Tool { template: identity_id()?.to_string(), owner: Owner::Template }, head: Head { method: "GET".to_string(), path, headers: Vec::new() }, relay: None };
+    let identity = state.identity().ok_or("this tool was made with no identity tool, so it acts as no account")?;
+    let request = &Request { justification: Some(justification(account)), tool: Tool { template: identity.to_string(), owner: Owner::Template }, head: Head { method: "GET".to_string(), path, headers: Vec::new() }, relay: None };
     let (mut answers, api) = state.civilization.open(&state.client, "the identity tool", |handle| async move { execute(&handle, request).await }).await?;
     // The request has no body.
     api.end().await.map_err(|error| format!("the identity tool could not be asked: {error}"))?;
@@ -187,10 +149,7 @@ async fn asked(state: &Shared, account: &str, path: String) -> Result<Credential
         match answer.map_err(|error| format!("the identity tool's answer did not arrive: {error}"))? {
             Answer::Head(head) => status = Some(head.status),
             Answer::Body(bytes) => body.extend_from_slice(&bytes),
-            Answer::NotFound => return Err(format!("the civilization has no identity tool to ask for the credential of the account {account}: some agent must have it, from the template this tool's document gives, and none has")),
-            Answer::Forbidden => return Err("the civilization does not let this tool use the identity tool's API".to_string()),
-            Answer::NoApi => return Err("the tool the civilization has under the identity tool's template serves no API".to_string()),
-            Answer::Error(error) => return Err(format!("the identity tool could not be asked: {}", error.0)),
+            answer => return Err(failure(answer, account)),
         }
     }
     match status {
@@ -228,18 +187,19 @@ mod tests {
     }
 
     #[test]
-    fn the_identity_tool_is_named_as_the_civilization_names_it() {
-        // The template, as it is hashed: no reference, and no member that is absent.
-        let hashed = String::from_utf8(canonical::bytes(&identity("my-team").hashed()).expect("the template serializes")).expect("JSON is text");
-        assert_eq!(hashed, format!(r#"{{"arguments":{{"namespace":"my-team"}},"extra_disk":0,"extra_memory":0,"image":{{"digest":"{IDENTITY_DIGEST}"}}}}"#));
-        // Its id: sixty-four lowercase hexadecimal characters, the same every time.
-        let id = identity_id_of("my-team");
-        assert!(id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)), "{id}");
-        assert_eq!(id, identity_id_of("my-team"));
-        // Another namespace is another tool.
-        assert_ne!(id, identity_id_of("other-team"));
-        // The reference is where the image is fetched, and changes no id.
-        assert_eq!(identity("my-team").image.references.len(), 1);
+    fn what_the_identity_tool_did_not_answer_is_said() {
+        assert_eq!(justification("ronald"), "To act as the account `ronald` at registry.diverge.network, for up to a minute.");
+        assert_eq!(failure(Answer::Unauthorized, "ronald"), format!("this tool is not authorized to {ACT}"));
+        assert_eq!(failure(Answer::UnauthorizedWithMessage("ask first".to_string()), "ronald"), format!("this tool is not authorized to {ACT}: ask first"));
+        assert!(failure(Answer::UnauthorizedWithError(diverge_sdk::shared::error::Error(serde_json::json!("down"))), "ronald").contains("could not be decided"));
+        assert!(failure(Answer::NotFound, "ronald").contains("no agent has it"));
+    }
+
+    #[tokio::test]
+    async fn a_tool_made_with_no_identity_tool_has_no_credential() {
+        let state = Shared::default();
+        assert!(state.arguments.set(crate::arguments::Arguments::default()).is_ok());
+        assert_eq!(of(&state, "ronald").await.err(), Some("this tool was made with no identity tool, so it acts as no account".to_string()));
     }
 
     #[test]

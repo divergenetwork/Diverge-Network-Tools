@@ -10,7 +10,7 @@
     "type": "object",
     "properties": {
       "namespace": {
-        "description": "A name for the set of accounts this tool keeps: 1 to 64\nletters, digits, `-`, `_` and `.`. Tools made with the same\nnamespace keep the same accounts, and tools made with another\nkeep none of them. A registry tool that is to use these accounts\nis made with the same namespace.",
+        "description": "A name for the set of accounts this tool keeps: 1 to 64\nletters, digits, `-`, `_` and `.`. The accounts are the\ntemplate's: one that differs from it in anything, this\nincluded, keeps accounts of its own.",
         "type": "string",
         "minLength": 1,
         "maxLength": 64,
@@ -45,26 +45,28 @@ A provider that reaches GitHub, Google and `identity.diverge.network`.
 
 ## Setting it up
 
-Choose a namespace, make the tool's template, and give it to each
-agent that is to have it:
+Make a tool template, and attach it to each agent that is to have it,
+or list it in the `tools` of an agent template:
 
-```bash
-diverge run tools templates create '{
+```json
+{
   "image": {"digest": "sha256:<this image's digest>",
             "references": [{"registry": "registry.diverge.network", "name": "diverge/identity-diverge-network"}]},
   "extra_memory": 0,
   "extra_disk": 0,
-  "arguments": {"namespace": "my-team"}
-}'
-# {"created":"<tool template id>"}
-diverge run agents edit '{"agent":{"name":"<agent>"},"patch":[{"op":"add","path":"/tools/<tool template id>","value":{}}]}'
+  "arguments": {"namespace": "my-team"},
+  "authorizer": "admin"
+}
 ```
 
-- **`namespace`** is a name you choose for the set of accounts this
-  tool keeps: 1 to 64 letters, digits, `-`, `_` and `.`. It is
-  required.
+- **`namespace`** is the one argument, and it is required: a name you
+  choose for the set of accounts this tool keeps, 1 to 64 letters,
+  digits, `-`, `_` and `.`.
+- **`authorizer`** must allow what the tool asks for: see
+  [What it is allowed to do](#what-it-is-allowed-to-do).
 - **Agents given the same template share one tool, and its
-  accounts.** A tool made with another namespace keeps none of them.
+  accounts.** A template that differs in anything, its `authorizer`
+  included, keeps accounts of its own.
 - **Whoever may call this tool may use every account it keeps.** Give
   it only to agents you would trust with those accounts.
 
@@ -84,9 +86,9 @@ An agent sees each tool as `identity-diverge-network_<name>`.
 | `delete_refresh_token` | ends one sign-in of an identity |
 
 - **Adding an account takes a person.** The tool puts a request, to
-  whomever the agent names or to everyone it may ask, with the page to
-  open and the code to enter. You see it in the Diverge viewer, or
-  with `diverge run requests list`. The code is good for about
+  whomever the agent names, or to everyone where it names nobody, with
+  the page to open and the code to enter. You see it in the Diverge
+  viewer, among the requests made of you. The code is good for about
   fifteen minutes at GitHub and thirty at Google. The request takes no
   answer: signing in is the answer, and the request stays until you
   have signed in or the code runs out.
@@ -105,32 +107,40 @@ An agent sees each tool as `identity-diverge-network_<name>`.
 
 ## What it is allowed to do
 
-- **Put a request to any account, agent or tool**, which is how it
-  asks a person to sign in.
-- **Sign identities in on the civilization's host**, new ones and ones
-  already there, and **list them**.
+What its template's `authorizer` allows. It makes three requests, and
+gives a justification with each:
 
-It has an API, which answers an account's token to another tool. The
-registry tool, Registry-Diverge-Network, uses it by itself, and there
-is nothing in it for you to call.
+| request | what for |
+|---|---|
+| `requests/create` | to ask a person to sign an account in, for `add_account` |
+| `identities/login` | to sign an identity in on the civilization's host, for `add_identity` |
+| `identities/list` | to say which identities are on the civilization's host, for `list_identities` |
 
-**A token is the account.** Whoever the civilization lets use this tool's API
-can act as every account it keeps, at `identity.diverge.network` and
-at the registry. Grant `api` over this tool narrowly. A request
-through a public URL is always refused.
+`"admin"` allows all three, and everything else on your civilization.
+To allow it only these, name an authorizer tool of yours that does.
+With `"none"` those three tools fail, and the others work.
+
+**A token is the account.** The tool has an API that answers an
+account's token to another tool, such as Registry-Diverge-Network.
+There is nothing in it for you to call. Whoever is allowed `tools/api`
+on this tool can act as every account it keeps, at
+`identity.diverge.network` and at the registry. That includes every
+account, agent and tool with full access, such as one whose authorizer
+is `"admin"`. A request through a public URL is always refused.
 
 ## What it keeps
 
 Each account, with its sign-in, until the tool's template is deleted.
 
-A new release of this image starts with no accounts: they are signed
-in again.
+Another template starts with no accounts, one of a new release of this
+image included: they are signed in again.
 
 ## If it does not work
 
 | what the agent is told | why | what to do |
 |---|---|---|
-| The request would go to nobody | Nobody the agent named can be asked | Name an account that exists, or leave `recipients` out |
+| The tool is not authorized | Its `authorizer` refused what it asked for, and what it said follows | Have the authorizer allow it, if you mean to |
+| The request would go to nobody | Nobody the agent named exists | Name an account that exists, or leave `recipients` out |
 | Nobody signed in in time | The request was not seen, or the code ran out | Watch for the request, and have the agent add the account again |
 | The account is signed out at its issuer | GitHub or Google no longer accepts its sign-in | Add the account again |
 | The username is refused | The account has one already, or another account has that one | An account keeps the one it has; otherwise choose another |

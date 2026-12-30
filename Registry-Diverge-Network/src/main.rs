@@ -20,8 +20,7 @@
 //! # Nothing of the proxy's before it is needed
 //!
 //! The proxy may not be up until a request comes. So nothing here
-//! touches it at registration: the database and the civilization are reached
-//! on first use.
+//! touches it at registration: the civilization is reached on first use.
 
 mod arguments;
 mod auth;
@@ -84,8 +83,9 @@ async fn serve() {
     let mut sessions = LocalSessionManager::default();
     sessions.session_config.keep_alive = None;
     sessions.session_config.init_timeout = None;
-    let mcp = StreamableHttpService::new(move || Ok(mcp::Server(state.clone())), Arc::new(sessions), StreamableHttpServerConfig::default());
-    let app = axum::Router::new().route("/register", axum::routing::post(register::register)).nest_service("/mcp", mcp);
+    let served = state.clone();
+    let mcp = StreamableHttpService::new(move || Ok(mcp::Server(served.clone())), Arc::new(sessions), StreamableHttpServerConfig::default());
+    let app = axum::Router::new().route("/register", axum::routing::post(register::register)).with_state(state).nest_service("/mcp", mcp);
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", diverge_sdk::container_proxy::inside::port())).await.expect("the port could not be bound");
     axum::serve(listener, app).await.expect("the server stopped unexpectedly");
 }

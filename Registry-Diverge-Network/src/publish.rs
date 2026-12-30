@@ -16,6 +16,7 @@ use futures_util::StreamExt as _;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::civilization::{unauthorized, undecided};
 use crate::registry::{HOST, named};
 use crate::state::Shared;
 use crate::auth;
@@ -61,32 +62,69 @@ pub async fn publish(state: &Shared, parameters: Publish) -> Result<Value, Strin
     }
     let credential = auth::of(state, parameters.account.as_deref().unwrap_or(&parameters.namespace)).await?;
     let reference = Reference { registry: HOST.to_string(), name: format!("{}/{}", parameters.namespace, parameters.repository) };
-    let request = Request { images: parameters.images, reference, tags: parameters.tags, credential: Some(Credential { username: credential.issuer, password: credential.token }), provider: parameters.provider, relay: None };
+    let justification = justification(&reference.name);
+    let request = Request { images: parameters.images, reference, tags: parameters.tags, credential: Some(Credential { username: credential.issuer, password: credential.token }), provider: parameters.provider, justification: Some(justification), relay: None };
     let request = &request;
     let mut answers = state.civilization.open(&state.client, "the publish", |handle| async move { execute(&handle, request).await }).await?;
     loop {
-        let why = match answers.next().await {
-            // Progress: a blob moved, platforms landed, images merged,
-            // a blob the registry took.
-            Some(Ok(Answer::Blob(_) | Answer::Added(_) | Answer::Merged(_) | Answer::Uploaded(_))) => continue,
-            Some(Ok(Answer::Published(published))) => return Ok(json!({ "published": published })),
-            Some(Ok(Answer::Forbidden)) => "the civilization does not let the tool publish images".to_string(),
-            Some(Ok(Answer::NotFound)) => "the civilization has no record of the provider named".to_string(),
-            Some(Ok(Answer::NoProvider)) => "no provider the civilization reaches keeps a Store and uses the registry".to_string(),
-            Some(Ok(Answer::RegistryUnlisted)) => "the provider named does not use the registry".to_string(),
-            Some(Ok(Answer::Unsupported)) => "the provider named keeps no Store".to_string(),
-            Some(Ok(Answer::Unavailable)) => "an image named, or a platform taken of it, is in no Store the civilization reaches".to_string(),
-            Some(Ok(Answer::PlatformRepeated)) => "two of the images take the same platform".to_string(),
-            Some(Ok(Answer::PlatformNotFound)) => "a platform named is not one that image has".to_string(),
-            Some(Ok(Answer::InsufficientCapacity)) => "the provider's Store has no room to gather the images".to_string(),
-            Some(Ok(Answer::ProofFailed)) => "a source did not prove it holds what it sent".to_string(),
-            Some(Ok(Answer::Malformed)) => "what was to be published is no image the registry takes, or a tag or the repository's name is none".to_string(),
-            Some(Ok(Answer::Unauthorized)) => "the registry refused the account's credential".to_string(),
-            Some(Ok(Answer::Denied)) => "the registry does not let the account write to that repository: it is not there, or is another account's".to_string(),
-            Some(Ok(Answer::Error(error))) => error.0.to_string(),
-            Some(Err(error)) => error.to_string(),
-            None => "the civilization ended the publish before saying how it ended".to_string(),
+        let ended = match answers.next().await {
+            Some(Ok(answer)) => ended(answer),
+            Some(Err(error)) => Err(error.to_string()),
+            None => Err("the civilization ended the publish before saying how it ended".to_string()),
         };
-        return Err(format!("nothing was published: {why}"));
+        match ended {
+            Ok(None) => {}
+            Ok(Some(published)) => return Ok(published),
+            Err(why) => return Err(format!("nothing was published: {why}")),
+        }
+    }
+}
+
+/// What the tool does by the publish, as a refusal of it says.
+const ACT: &str = "publish images";
+
+/// Why an image is published to `repository`, for whoever authorizes it.
+fn justification(repository: &str) -> String {
+    format!("To publish an image to `{repository}` at {HOST}, for `publish_image`.")
+}
+
+/// How an answer ends the publish: with what was published, or with why
+/// nothing was. `Ok(None)` is progress, and ends nothing.
+fn ended(answer: Answer) -> Result<Option<Value>, String> {
+    Err(match answer {
+        // Progress: a blob moved, platforms landed, images merged, a
+        // blob the registry took.
+        Answer::Blob(_) | Answer::Added(_) | Answer::Merged(_) | Answer::Uploaded(_) => return Ok(None),
+        Answer::Published(published) => return Ok(Some(json!({ "published": published }))),
+        Answer::Unauthorized => unauthorized(ACT, None),
+        Answer::UnauthorizedWithMessage(why) => unauthorized(ACT, Some(&why)),
+        Answer::UnauthorizedWithError(error) => undecided(ACT, error.0),
+        Answer::NotFound => "the civilization has no record of the provider named".to_string(),
+        Answer::NoProvider => "no provider the civilization reaches keeps a Store and uses the registry".to_string(),
+        Answer::RegistryUnlisted => "the provider named does not use the registry".to_string(),
+        Answer::Unsupported => "the provider named keeps no Store".to_string(),
+        Answer::Unavailable => "an image named, or a platform taken of it, is in no Store the civilization reaches".to_string(),
+        Answer::PlatformRepeated => "two of the images take the same platform".to_string(),
+        Answer::PlatformNotFound => "a platform named is not one that image has".to_string(),
+        Answer::InsufficientCapacity => "the provider's Store has no room to gather the images".to_string(),
+        Answer::ProofFailed => "a source did not prove it holds what it sent".to_string(),
+        Answer::Malformed => "what was to be published is no image the registry takes, or a tag or the repository's name is none".to_string(),
+        Answer::RegistryUnauthorized => "the registry refused the account's credential".to_string(),
+        Answer::Denied => "the registry does not let the account write to that repository: it is not there, or is another account's".to_string(),
+        Answer::Error(error) => error.0.to_string(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_authorizers_refusal_is_told_from_the_registrys() {
+        assert_eq!(ended(Answer::Unauthorized), Err("this tool is not authorized to publish images".to_string()));
+        assert_eq!(ended(Answer::UnauthorizedWithMessage("not today".to_string())), Err("this tool is not authorized to publish images: not today".to_string()));
+        assert!(ended(Answer::UnauthorizedWithError(diverge_sdk::shared::error::Error(json!("down")))).expect_err("undecided").contains("could not be decided"));
+        assert_eq!(ended(Answer::RegistryUnauthorized), Err("the registry refused the account's credential".to_string()));
+        assert_eq!(justification("ronald/notes"), "To publish an image to `ronald/notes` at registry.diverge.network, for `publish_image`.");
     }
 }
