@@ -142,8 +142,9 @@ async fn asked(state: &Shared, account: &str, path: String) -> Result<Credential
     let identity = state.identity().ok_or("this tool was made with no identity tool, so it acts as no account")?;
     let request = &Request { justification: Some(justification(account)), tool: Tool { template: identity.to_string(), owner: Owner::Template }, head: Head { method: "GET".to_string(), path, headers: Vec::new() }, relay: None };
     let (mut answers, api) = state.civilization.open(&state.client, "the identity tool", |handle| async move { execute(&handle, request).await }).await?;
-    // The request has no body.
-    api.end().await.map_err(|error| format!("the identity tool could not be asked: {error}"))?;
+    // The request has no body. An end that does not go out is no failure
+    // of its own: a request refused is over at once, and its answer says so.
+    let _ = api.end().await;
     let (mut status, mut body) = (None, Vec::new());
     while let Some(answer) = answers.next().await {
         match answer.map_err(|error| format!("the identity tool's answer did not arrive: {error}"))? {
