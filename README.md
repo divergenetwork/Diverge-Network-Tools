@@ -17,9 +17,10 @@ what the agent can then do:
 - [Registry-Diverge-Network](Registry-Diverge-Network/.diverge/DIVERGE.md)
   reads what the registry holds, manages what an account owns there,
   and publishes images. It keeps no account: it acts as the accounts
-  of an identity tool made with the same namespace.
+  of the identity tool its template names, or, where it names none, it
+  only reads what is public.
 
-Both are built for Diverge 1.0.6.
+Both are built for Diverge 1.1.3.
 
 What follows is for building tools that use these, and for releasing
 them.
@@ -29,8 +30,8 @@ them.
 For another tool that works for an account at
 `identity.diverge.network` or at the registry, as the registry tool
 does: the accounts there are, and an account's token. It is reached
-over the calling tool's own connection to the civilization, which must let
-it use `api` over the identity tool.
+over the calling tool's own connection to the civilization, by
+`tools/api`, which the calling tool's authorizer must allow.
 
 ```text
 GET /api/accounts
@@ -74,9 +75,9 @@ Both answer the same:
 
 Each failure is `{"error":…}`.
 
-The identity tool is named by its tool template's id: the hash of its
-image's digest, no extras, and `{"namespace": …}`. The registry tool
-computes it in `Registry-Diverge-Network/src/auth.rs`.
+The identity tool is named by its tool template's id. Take it as an
+argument, as the registry tool does: the id depends on everything in
+the template, its authorizer included.
 
 ## Releasing
 
@@ -86,10 +87,7 @@ Its version is the `version` in the image's own `Cargo.toml`, and it
 is published under `registry.diverge.network/diverge/`, tagged with
 that version and `latest`.
 
-A release of the identity tool is a new digest, which the registry
-tool names in `Registry-Diverge-Network/src/auth.rs` and shows in its
-own `DIVERGE.md`: put it in both, and release the registry tool after
-it.
+Neither names the other, so they are released in any order.
 
 ## License
 
