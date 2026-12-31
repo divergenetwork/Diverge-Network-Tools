@@ -11,8 +11,6 @@ Nothing is built or signed on your own machine. You need write access to this re
 | [`registry.diverge.network/diverge/identity-diverge-network`](https://diverge.network/registry/diverge/identity-diverge-network) | `Identity-Diverge-Network/Cargo.toml` | **release identity-diverge-network** (`.github/workflows/release-identity-diverge-network.yml`) |
 | [`registry.diverge.network/diverge/registry-diverge-network`](https://diverge.network/registry/diverge/registry-diverge-network) | `Registry-Diverge-Network/Cargo.toml` | **release registry-diverge-network** (`.github/workflows/release-registry-diverge-network.yml`) |
 
-`identity-diverge-network` is pinned outside this repository too: [divergenetwork/Developer](https://github.com/divergenetwork/Developer) names it by its digest, and takes a new one when it is released after it.
-
 Neither names the other, so they are released in any order.
 
 ## A version
