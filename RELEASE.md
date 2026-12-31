@@ -11,7 +11,7 @@ Nothing is built or signed on your own machine. You need write access to this re
 | [`registry.diverge.network/diverge/identity-diverge-network`](https://diverge.network/registry/diverge/identity-diverge-network) | `Identity-Diverge-Network/Cargo.toml` | **release identity-diverge-network** (`.github/workflows/release-identity-diverge-network.yml`) |
 | [`registry.diverge.network/diverge/registry-diverge-network`](https://diverge.network/registry/diverge/registry-diverge-network) | `Registry-Diverge-Network/Cargo.toml` | **release registry-diverge-network** (`.github/workflows/release-registry-diverge-network.yml`) |
 
-Neither names the other, so they are released in any order.
+The registry tool's page names the identity tool's digest, so the identity tool is released first. Once its run has finished, its digest and version are written in `Registry-Diverge-Network/.diverge/DIVERGE.md`, that is pushed, and the registry tool is released.
 
 ## A version
 

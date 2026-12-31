@@ -63,7 +63,9 @@ or list it in the `tools` of an agent template:
 
 - **`identity_diverge_network`** is the one argument: the identity tool
   whose accounts this tool acts as, by its tool template's id. Some
-  agent must have that tool. It uses no other.
+  agent must have that tool. It uses no other. The identity tool's image,
+  version 1.0.8, is `sha256:a7469a240153dc8ac7006fe4caa0502507da3709b587e018b1aa8fabc278d78f`,
+  at `registry.diverge.network` as `diverge/identity-diverge-network`.
 - **Leave it out, as `"arguments": {}`, for an agent that only reads.**
   The agent then has the reading tools alone, and sees only what is
   public.
